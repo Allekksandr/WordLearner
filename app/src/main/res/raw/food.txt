@@ -1,0 +1,6 @@
+apple - яблоко
+bread - хлеб
+milk - молоко
+meat - мясо
+rice - рис
+pasta - паста

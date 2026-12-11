@@ -1,0 +1,6 @@
+dog - собака
+cat - кошка
+elephant - слон
+tiger - тигр
+lion - лев
+bear - медведь

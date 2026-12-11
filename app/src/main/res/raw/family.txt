@@ -1,0 +1,6 @@
+father - отец
+mother - мать
+brother - брат
+sister - сестра
+son - сын
+daughter - дочь

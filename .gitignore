@@ -1,0 +1,27 @@
+# Gradle
+.gradle/
+build/
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+
+# Локальные настройки SDK (абсолютный путь к SDK на конкретной машине)
+local.properties
+
+# Сборочные артефакты
+/captures
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Нативная сборка (если используется NDK)
+.externalNativeBuild/
+.cxx/
+
+# macOS
+.DS_Store
+
+# Логи и временные файлы
+*.log

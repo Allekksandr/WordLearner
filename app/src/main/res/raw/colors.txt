@@ -1,0 +1,6 @@
+red - красный
+blue - синий
+green - зеленый
+yellow - желтый
+white - белый
+black - черный
