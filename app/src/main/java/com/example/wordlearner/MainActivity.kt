@@ -271,8 +271,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val direction = if (radioDirection.checkedRadioButtonId == R.id.radioEngToRus) "eng_to_rus" else "rus_to_eng"
-        val hasKeyboard = resources.configuration.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS
-        val intent = android.content.Intent(this, if (hasKeyboard) StudyWithKeyboardActivity::class.java else StudyActivity::class.java)
+        val intent = android.content.Intent(this, StudyActivity::class.java)
         intent.putExtra("words", ArrayList(words.map { "${it.english}|${it.russian}" }))
         intent.putExtra("direction", direction)
         intent.putExtra("speech", findViewById<android.widget.CheckBox>(R.id.checkSpeech).isChecked)
