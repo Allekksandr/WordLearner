@@ -22,6 +22,26 @@ class StudyWithKeyboardActivity : AppCompatActivity() {
     private var isShowingAnswer = false
     private var direction = "eng_to_rus"
 
+    private var speech: android.speech.tts.TextToSpeech? = null
+    private var speechReady = false
+
+    private fun speakCurrent() {
+        if (!speechReady || currentIndex !in words.indices) return
+        val english = direction == "eng_to_rus"
+        val engine = speech ?: return
+        val locale = if (english) java.util.Locale.US else java.util.Locale("ru", "RU")
+        if (engine.setLanguage(locale) >= 0) engine.speak(
+            if (english) words[currentIndex].english else words[currentIndex].russian,
+            android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "word_$currentIndex")
+    }
+
+    override fun onDestroy() {
+        speech?.stop()
+        speech?.shutdown()
+        speech = null
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_study_keyboard)
@@ -45,6 +65,16 @@ class StudyWithKeyboardActivity : AppCompatActivity() {
             return
         }
 
+        if (intent.getBooleanExtra("speech", false)) {
+            speech = android.speech.tts.TextToSpeech(this) { status ->
+                runOnUiThread {
+                    if (!isDestroyed && status == android.speech.tts.TextToSpeech.SUCCESS) {
+                        speechReady = true
+                        speakCurrent()
+                    }
+                }
+            }
+        }
         showWord()
 
         // Обработка нажатия Enter
@@ -65,6 +95,7 @@ class StudyWithKeyboardActivity : AppCompatActivity() {
             words[currentIndex].russian
         }
         txtWord.text = displayWord
+        speakCurrent()
         editAnswer.text.clear()
         txtHint.text = ""
         txtHint.visibility = View.GONE
