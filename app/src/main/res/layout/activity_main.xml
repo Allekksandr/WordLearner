@@ -1,78 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="16dp">
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="📚 Изучение слов"
-        android:textSize="24sp"
-        android:textStyle="bold"
-        android:gravity="center"
-        android:layout_marginBottom="16dp" />
-
-    <!-- НОВЫЙ БЛОК: выбор направления -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Направление изучения:"
-        android:textSize="16sp"
-        android:layout_marginBottom="8dp" />
-
-    <RadioGroup
-        android:id="@+id/radioDirection"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginBottom="16dp">
-
-        <RadioButton
-            android:id="@+id/radioEngToRus"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Английский → Русский"
-            android:checked="true" />
-
-        <RadioButton
-            android:id="@+id/radioRusToEng"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Русский → Английский" />
-
-    </RadioGroup>
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Папки (темы):"
-        android:textSize="18sp"
-        android:layout_marginBottom="8dp" />
-
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/recyclerViewFolders"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginBottom="16dp" />
-
-    <TextView
-        android:id="@+id/txtFolderTitle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Файлы:"
-        android:textSize="18sp"
-        android:visibility="gone"
-        android:layout_marginBottom="8dp" />
-
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/recyclerViewFiles"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="#121212">
+    <TextView android:layout_width="match_parent" android:layout_height="48dp"
+        android:gravity="center" android:text="📚 Изучение слов" android:textColor="#FFFFFF"
+        android:textSize="20sp" android:textStyle="bold"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button android:id="@+id/btnFolder" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="48dp" android:layout_marginEnd="6dp" android:backgroundTint="#424242" android:textColor="#FFFFFF" android:text="📁 ПАПКУ"/>
+        <Button android:id="@+id/btnList" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="48dp" android:layout_marginStart="6dp" android:backgroundTint="#424242" android:textColor="#FFFFFF" android:text="📄 СПИСОК"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp" android:gravity="center_vertical">
+        <CheckBox android:id="@+id/checkSpeech" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="🔊" android:textColor="#FFFFFF" android:buttonTint="#03DAC6" android:checked="true"/>
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+        <RadioGroup android:id="@+id/radioDirection" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/radioEngToRus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Eng→Rus" android:textColor="#FFFFFF" android:buttonTint="#03DAC6"/>
+            <RadioButton android:id="@+id/radioRusToEng" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Rus→Eng" android:textColor="#FFFFFF" android:buttonTint="#03DAC6" android:checked="true"/>
+        </RadioGroup>
+    </LinearLayout>
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#424242"/>
+    <TextView android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:text="📁 Папки:" android:textColor="#AAAAAA" android:textSize="16sp"/>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerViewFolders" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+    <TextView android:id="@+id/txtFolderTitle" android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:text="📄 Списки:" android:textColor="#AAAAAA" android:textSize="16sp"/>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerViewFiles" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
 </LinearLayout>
