@@ -24,6 +24,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         fileManager = FileManager(this)
+        importFolder = savedInstanceState?.getInt("importFolder", -1) ?: -1
+        importName = savedInstanceState?.getString("importName")
 
         recyclerViewFolders = findViewById(R.id.recyclerViewFolders)
         recyclerViewFiles = findViewById(R.id.recyclerViewFiles)
@@ -84,6 +86,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("folder", currentFolderIndex)
+        outState.putInt("importFolder", importFolder)
+        outState.putString("importName", importName)
         super.onSaveInstanceState(outState)
     }
 
@@ -123,7 +127,7 @@ class MainActivity : AppCompatActivity() {
         txtFolderTitle.text = "📄 Списки в: $folderName"
         txtFolderTitle.visibility = android.view.View.VISIBLE
 
-        val adapter = WordAdapter(files) { fileName -> showWordEditor(folderIndex, fileName) }
+        val adapter = WordAdapter(files, onItemLongClick = { showListMenu(folderIndex, it) }) { fileName -> startStudy(folderIndex, fileName) }
 
         recyclerViewFiles.layoutManager = LinearLayoutManager(this)
         recyclerViewFiles.adapter = adapter
@@ -187,8 +191,43 @@ class MainActivity : AppCompatActivity() {
             val words = fileManager.loadWords(folderIndex, fileName)
             count.text = "Слов в списке: ${words.size}"
             table.removeAllViews()
-            words.forEach {
-                table.addView(row(it.english, it.russian))
+            words.forEachIndexed { index, word ->
+                table.addView(row(word.english, word.russian).apply {
+                    setOnClickListener {
+                        androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle(word.english)
+                            .setItems(arrayOf("Редактировать", "Удалить")) { _, action ->
+                                if (action == 0) {
+                                    val en = android.widget.EditText(this@MainActivity).apply { setSingleLine(true); setText(word.english) }
+                                    val ru = android.widget.EditText(this@MainActivity).apply { setSingleLine(true); setText(word.russian) }
+                                    val fields = android.widget.LinearLayout(this@MainActivity).apply { orientation = 1; addView(en); addView(ru) }
+                                    val edit = androidx.appcompat.app.AlertDialog.Builder(this@MainActivity).setTitle("Редактировать слово").setView(fields).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create()
+                                    edit.setOnShowListener {
+                                        edit.getButton(-1).setOnClickListener {
+                                            val a = en.text.toString().trim()
+                                            val b = ru.text.toString().trim()
+                                            if (a.isBlank() || b.isBlank() || a.contains("|") || b.contains("|")) { ru.error = "Проверьте оба поля" }
+                                            else {
+                                                val updated = fileManager.loadWords(folderIndex, fileName).toMutableList()
+                                                updated[index] = com.example.wordlearner.models.Word(a, b)
+                                                fileManager.saveWords(folderIndex, fileName, updated)
+                                                edit.dismiss()
+                                                refresh()
+                                            }
+                                        }
+                                    }
+                                    edit.show()
+                                } else {
+                                    androidx.appcompat.app.AlertDialog.Builder(this@MainActivity).setMessage("Удалить слово?").setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ ->
+                                        val updated = fileManager.loadWords(folderIndex, fileName).toMutableList()
+                                        updated.removeAt(index)
+                                        fileManager.saveWords(folderIndex, fileName, updated)
+                                        refresh()
+                                    }.show()
+                                }
+                            }.show()
+                    }
+                })
                 table.addView(android.view.View(this).apply {
                     setBackgroundColor(android.graphics.Color.DKGRAY)
                 }, android.widget.LinearLayout.LayoutParams(-1, 1))
@@ -236,6 +275,82 @@ class MainActivity : AppCompatActivity() {
         val intent = android.content.Intent(this, if (hasKeyboard) StudyWithKeyboardActivity::class.java else StudyActivity::class.java)
         intent.putExtra("words", ArrayList(words.map { "${it.english}|${it.russian}" }))
         intent.putExtra("direction", direction)
+        intent.putExtra("speech", findViewById<android.widget.CheckBox>(R.id.checkSpeech).isChecked)
         startActivity(intent)
+    }
+
+    private var importFolder = -1
+    private var importName: String? = null
+
+    private fun toast(message: String) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showListMenu(folder: Int, name: String) {
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(name)
+            .setItems(arrayOf("✏️ Переименовать список", "📄 Управление словами", "📂 Переместить в другую папку", "📥 Импортировать слова из Excel", "🗑️ Удалить список")) { _, action ->
+                when (action) {
+                    0 -> {
+                        val input = android.widget.EditText(this).apply { setSingleLine(true); setText(name); selectAll() }
+                        val d = androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Переименовать список").setView(input).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create()
+                        d.setOnShowListener { d.getButton(-1).setOnClickListener {
+                            if (fileManager.relocateList(folder, name, folder, input.text.toString())) { d.dismiss(); setupFileList(folder) }
+                            else input.error = "Введите уникальное непустое название"
+                        } }
+                        d.show()
+                    }
+                    1 -> showWordEditor(folder, name)
+                    2 -> {
+                        val folders = fileManager.getFolders()
+                        val targets = folders.indices.filter { it != folder }
+                        if (targets.isEmpty()) toast("Нет других папок")
+                        else androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Выберите папку")
+                            .setItems(targets.map { folders[it] }.toTypedArray()) { _, i ->
+                                if (fileManager.relocateList(folder, name, targets[i], name)) setupFileList(folder)
+                                else toast("В папке уже есть список с таким названием")
+                            }.show()
+                    }
+                    3 -> {
+                        importFolder = folder
+                        importName = name
+                        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                            type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        }
+                        try { startActivityForResult(intent, 701) } catch (e: android.content.ActivityNotFoundException) { toast("Нет приложения для выбора файла") }
+                    }
+                    4 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Удалить список?")
+                        .setMessage("Список «$name» и все его слова будут удалены.")
+                        .setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ ->
+                            fileManager.deleteList(folder, name)
+                            setupFileList(folder)
+                        }.show()
+                }
+            }.show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 701) return
+        val folder = importFolder
+        val name = importName ?: return
+        importName = null
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        fun performImport() {
+            try {
+                val imported = contentResolver.openInputStream(uri)?.use {
+                    com.example.wordlearner.utils.ExcelReader.read(it)
+                } ?: error("Не удалось открыть файл")
+                if (imported.isEmpty()) { toast("В Excel нет подходящих слов"); return }
+                if (fileManager.saveWords(folder, name, imported + fileManager.loadWords(folder, name))) toast("Добавлено слов: ${imported.size}")
+                else toast("Список недоступен")
+            } catch (e: Exception) { toast("Ошибка импорта: ${e.message ?: "неверный файл"}") }
+        }
+        if (fileManager.loadWords(folder, name).isNotEmpty()) {
+            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Внимание!")
+                .setMessage("В этом списке уже есть слова. Вы действительно хотите добавить слова из Excel в этот список? Существующие слова не будут удалены.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Добавить") { _, _ -> performImport() }.show()
+        } else performImport()
     }
 }
