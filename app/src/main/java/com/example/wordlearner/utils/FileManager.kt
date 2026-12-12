@@ -127,4 +127,42 @@ class FileManager(private val context: Context) {
         preferences.edit().putString("table_${folderIndex}_$name", rows.toString()).apply()
         return true
     }
+
+    private fun encode(words: List<Word>): String {
+        val rows = org.json.JSONArray()
+        words.forEach { rows.put(org.json.JSONArray(listOf(it.english, it.russian))) }
+        return rows.toString()
+    }
+
+    fun saveWords(folder: Int, name: String, words: List<Word>): Boolean {
+        if (name !in getFilesForFolder(folder)) return false
+        preferences.edit().putString("table_${folder}_$name", encode(words)).apply()
+        return true
+    }
+
+    fun relocateList(from: Int, name: String, to: Int, newName: String): Boolean {
+        val clean = newName.trim()
+        val source = getFilesForFolder(from)
+        val target = getFilesForFolder(to)
+        if (name !in source || to !in getFolders().indices || clean.isBlank()) return false
+        if (from == to && name == clean) return true
+        if (target.any { it.equals(clean, true) && !(from == to && it == name) }) return false
+        val data = encode(loadWords(from, name))
+        val edit = preferences.edit()
+            .remove("table_${from}_$name").remove("words_${from}_$name")
+        if (from == to) {
+            edit.putString("lists_$from", org.json.JSONArray(source.map { if (it == name) clean else it }).toString())
+        } else {
+            edit.putString("lists_$from", org.json.JSONArray(source - name).toString())
+            edit.putString("lists_$to", org.json.JSONArray(target + clean).toString())
+        }
+        edit.putString("table_${to}_$clean", data).apply()
+        return true
+    }
+
+    fun deleteList(folder: Int, name: String) {
+        preferences.edit()
+            .putString("lists_$folder", org.json.JSONArray(getFilesForFolder(folder) - name).toString())
+            .remove("table_${folder}_$name").remove("words_${folder}_$name").apply()
+    }
 }
