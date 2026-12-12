@@ -30,15 +30,20 @@ class MainActivity : AppCompatActivity() {
         txtFolderTitle = findViewById(R.id.txtFolderTitle)
         radioDirection = findViewById(R.id.radioDirection)
 
+        currentFolderIndex = savedInstanceState?.getInt("folder", -1) ?: -1
+        if (currentFolderIndex !in fileManager.getFolders().indices) currentFolderIndex = -1
         setupFolderList()
+        if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
+        findViewById<android.widget.Button>(R.id.btnList).setOnClickListener { showListDialog() }
         findViewById<android.widget.Button>(R.id.btnFolder).setOnClickListener { showFolderDialog(null) }
     }
 
     private fun setupFolderList() {
         val folders = fileManager.getFolders()
-        val adapter = WordAdapter(folders, onItemLongClick = { name -> showFolderDialog(folders.indexOf(name)) }) { folderName ->
+        val adapter = WordAdapter(folders, selectedItem = folders.getOrNull(currentFolderIndex), onItemLongClick = { name -> showFolderDialog(folders.indexOf(name)) }) { folderName ->
             val index = folders.indexOf(folderName)
             currentFolderIndex = index
+            setupFolderList()
             setupFileList(index)
         }
 
@@ -77,6 +82,58 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("folder", currentFolderIndex)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun showListDialog() {
+        val folderIndex = currentFolderIndex
+        if (folderIndex !in fileManager.getFolders().indices) {
+            android.widget.Toast.makeText(this, "Сначала выберите папку", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val name = android.widget.EditText(this).apply {
+            hint = "Название списка"
+            setSingleLine(true)
+        }
+        val words = android.widget.EditText(this).apply {
+            hint = "Слова: English - Русский (по одному на строку)"
+            minLines = 3
+            maxLines = 8
+            gravity = android.view.Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val fields = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(name)
+            addView(words)
+        }
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Новый список")
+            .setView(fields)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Создать", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val contents = words.text.toString()
+                if (contents.lineSequence().filter { it.isNotBlank() }.any {
+                    val parts = it.split(" - ", limit = 2)
+                    parts.size != 2 || parts.any { part -> part.isBlank() || part.contains("|") }
+                }) {
+                    words.error = "Формат: English - Русский"
+                } else if (!fileManager.createList(folderIndex, name.text.toString(), contents)) {
+                    name.error = "Введите уникальное непустое название"
+                } else {
+                    setupFileList(folderIndex)
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun setupFileList(folderIndex: Int) {
         val files = fileManager.getFilesForFolder(folderIndex)
         val folderName = fileManager.getFolders()[folderIndex]
@@ -85,7 +142,7 @@ class MainActivity : AppCompatActivity() {
 
         val adapter = WordAdapter(files) { fileName ->
             // Загружаем слова
-            val words = fileManager.loadWords(fileName)
+            val words = fileManager.loadWords(folderIndex, fileName)
             if (words.isNotEmpty()) {
                 // Получаем выбранное направление
                 val direction = if (radioDirection.checkedRadioButtonId == R.id.radioEngToRus) {
@@ -107,6 +164,8 @@ class MainActivity : AppCompatActivity() {
                 intent.putExtra("words", ArrayList(words.map { "${it.english}|${it.russian}" }))
                 intent.putExtra("direction", direction)
                 startActivity(intent)
+            } else {
+                android.widget.Toast.makeText(this, "В списке нет слов", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
 
