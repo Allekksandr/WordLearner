@@ -45,9 +45,30 @@ class FileManager(private val context: Context) {
         return words
     }
 
-    // Получить список папок (тем) - для демонстрации
+    private val preferences = context.getSharedPreferences("wordlearner_folders", Context.MODE_PRIVATE)
+
     fun getFolders(): List<String> {
-        return listOf("Тема 1: Животные", "Тема 2: Еда", "Тема 3: Цвета", "Тема 4: Семья")
+        val saved = preferences.getString("names", null)
+        if (saved == null) return listOf("Тема 1: Животные", "Тема 2: Еда", "Тема 3: Цвета", "Тема 4: Семья")
+        val array = org.json.JSONArray(saved)
+        return List(array.length()) { array.getString(it) }
+    }
+
+    private fun saveFolders(folders: List<String>) {
+        preferences.edit().putString("names", org.json.JSONArray(folders).toString()).apply()
+    }
+
+    fun saveFolderName(name: String, index: Int? = null): Boolean {
+        val clean = name.trim()
+        val folders = getFolders().toMutableList()
+        if (clean.isEmpty() || folders.withIndex().any { it.index != index && it.value.equals(clean, ignoreCase = true) }) return false
+        if (index == null) folders.add(clean)
+        else {
+            if (index !in folders.indices) return false
+            folders[index] = clean
+        }
+        saveFolders(folders)
+        return true
     }
 
     // Получить файлы в папке (по индексу)
