@@ -31,11 +31,12 @@ class MainActivity : AppCompatActivity() {
         radioDirection = findViewById(R.id.radioDirection)
 
         setupFolderList()
+        findViewById<android.widget.Button>(R.id.btnFolder).setOnClickListener { showFolderDialog(null) }
     }
 
     private fun setupFolderList() {
         val folders = fileManager.getFolders()
-        val adapter = WordAdapter(folders) { folderName ->
+        val adapter = WordAdapter(folders, onItemLongClick = { name -> showFolderDialog(folders.indexOf(name)) }) { folderName ->
             val index = folders.indexOf(folderName)
             currentFolderIndex = index
             setupFileList(index)
@@ -45,10 +46,41 @@ class MainActivity : AppCompatActivity() {
         recyclerViewFolders.adapter = adapter
     }
 
+    private fun showFolderDialog(index: Int?) {
+        val input = android.widget.EditText(this)
+        input.setSingleLine(true)
+        input.hint = "Название папки"
+        if (index != null) {
+            input.setText(fileManager.getFolders()[index])
+            input.selectAll()
+        }
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(if (index == null) "Новая папка" else "Переименовать папку")
+            .setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton(if (index == null) "Создать" else "Сохранить", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                if (!fileManager.saveFolderName(input.text.toString(), index)) {
+                    input.error = "Введите уникальное непустое название"
+                } else {
+                    currentFolderIndex = index ?: fileManager.getFolders().lastIndex
+                    setupFolderList()
+                    setupFileList(currentFolderIndex)
+                    dialog.dismiss()
+                }
+            }
+        }
+        input.requestFocus()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        dialog.show()
+    }
+
     private fun setupFileList(folderIndex: Int) {
         val files = fileManager.getFilesForFolder(folderIndex)
         val folderName = fileManager.getFolders()[folderIndex]
-        txtFolderTitle.text = "Файлы в: $folderName"
+        txtFolderTitle.text = "📄 Списки в: $folderName"
         txtFolderTitle.visibility = android.view.View.VISIBLE
 
         val adapter = WordAdapter(files) { fileName ->
