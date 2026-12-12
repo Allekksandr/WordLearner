@@ -9,6 +9,7 @@ import com.example.wordlearner.R
 
 class WordAdapter(
     private val items: List<String>,
+    private val onItemLongClick: ((String) -> Unit)? = null,
     private val onItemClick: (String) -> Unit
 ) : RecyclerView.Adapter<WordAdapter.ViewHolder>() {
 
@@ -25,6 +26,11 @@ class WordAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val item = items[position]
         holder.textView.text = item
+        holder.textView.setTextColor(android.graphics.Color.WHITE)
+        holder.itemView.setOnLongClickListener {
+            onItemLongClick?.invoke(item)
+            onItemLongClick != null
+        }
         holder.itemView.setOnClickListener {
             onItemClick(item)
         }
