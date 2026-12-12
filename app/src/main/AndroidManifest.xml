@@ -25,10 +25,8 @@
 
         <activity
             android:name=".StudyActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".StudyWithKeyboardActivity"
+            android:configChanges="keyboard|keyboardHidden"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden"
             android:exported="false" />
 
     </application>
