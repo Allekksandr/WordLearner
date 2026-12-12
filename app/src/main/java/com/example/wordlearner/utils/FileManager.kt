@@ -71,8 +71,12 @@ class FileManager(private val context: Context) {
         return true
     }
 
-    // Получить файлы в папке (по индексу)
     fun getFilesForFolder(folderIndex: Int): List<String> {
+        val saved = preferences.getString("lists_$folderIndex", null)
+        if (saved != null) {
+            val array = org.json.JSONArray(saved)
+            return List(array.length()) { array.getString(it) }
+        }
         return when (folderIndex) {
             0 -> listOf("animals")
             1 -> listOf("food")
@@ -80,5 +84,26 @@ class FileManager(private val context: Context) {
             3 -> listOf("family")
             else -> emptyList()
         }
+    }
+
+    fun createList(folderIndex: Int, name: String, contents: String): Boolean {
+        val clean = name.trim()
+        if (folderIndex !in getFolders().indices || clean.isEmpty()) return false
+        val lists = getFilesForFolder(folderIndex)
+        if (lists.any { it.equals(clean, ignoreCase = true) }) return false
+        preferences.edit()
+            .putString("lists_$folderIndex", org.json.JSONArray(lists + clean).toString())
+            .putString("words_${folderIndex}_$clean", contents)
+            .apply()
+        return true
+    }
+
+    fun loadWords(folderIndex: Int, name: String): List<Word> {
+        val contents = preferences.getString("words_${folderIndex}_$name", null)
+            ?: return loadWords(name)
+        return contents.lineSequence().mapNotNull { line ->
+            val parts = line.split(" - ", limit = 2)
+            if (parts.size == 2 && parts.all { it.isNotBlank() }) Word(parts[0].trim(), parts[1].trim()) else null
+        }.toList()
     }
 }
