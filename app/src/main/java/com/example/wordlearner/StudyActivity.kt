@@ -49,6 +49,24 @@ class StudyActivity : AppCompatActivity() {
         editAnswer = findViewById(R.id.editAnswer)
         btnHelp = findViewById(R.id.btnHelp)
         btnCheck = findViewById(R.id.btnCheck)
+        val scroll = findViewById<android.widget.ScrollView>(R.id.studyScroll)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        androidx.core.view.ViewCompat.requestApplyInsets(scroll)
+        editAnswer.setOnEditorActionListener { _, action, event ->
+            if (event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) checkAnswer()
+                true
+            } else if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                checkAnswer()
+                true
+            } else false
+        }
 
         // Загружаем слова
         val wordStrings = intent.getStringArrayListExtra("words") ?: arrayListOf()
@@ -96,6 +114,8 @@ class StudyActivity : AppCompatActivity() {
         btnCheck.setOnClickListener {
             checkAnswer()
         }
+        editAnswer.requestFocus()
+        updateKeyboard()
     }
 
     private fun showWord() {
@@ -108,6 +128,7 @@ class StudyActivity : AppCompatActivity() {
         txtWord.text = displayWord
         speakCurrent()
         editAnswer.text.clear()
+        editAnswer.requestFocus()
         isHelpUsed = false
         editAnswer.setBackgroundColor(resources.getColor(android.R.color.white, null))
     }
@@ -137,5 +158,23 @@ class StudyActivity : AppCompatActivity() {
             Toast.makeText(this, "🎉 Поздравляю! Все слова изучены!", Toast.LENGTH_LONG).show()
             finish()
         }
+    }
+
+    private fun updateKeyboard() {
+        val config = resources.configuration
+        val physical = config.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY &&
+            config.hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_YES
+        editAnswer.showSoftInputOnFocus = !physical
+        editAnswer.requestFocus()
+        editAnswer.post {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, editAnswer)
+            if (physical) controller.hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+            else controller.show(androidx.core.view.WindowInsetsCompat.Type.ime())
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateKeyboard()
     }
 }
