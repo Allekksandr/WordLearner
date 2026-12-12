@@ -99,11 +99,32 @@ class FileManager(private val context: Context) {
     }
 
     fun loadWords(folderIndex: Int, name: String): List<Word> {
+        val table = preferences.getString("table_${folderIndex}_$name", null)
+        if (table != null) {
+            val rows = org.json.JSONArray(table)
+            return List(rows.length()) { index ->
+                val row = rows.getJSONArray(index)
+                Word(row.getString(0), row.getString(1))
+            }
+        }
         val contents = preferences.getString("words_${folderIndex}_$name", null)
             ?: return loadWords(name)
         return contents.lineSequence().mapNotNull { line ->
             val parts = line.split(" - ", limit = 2)
             if (parts.size == 2 && parts.all { it.isNotBlank() }) Word(parts[0].trim(), parts[1].trim()) else null
         }.toList()
+    }
+    fun addWord(folderIndex: Int, name: String, english: String, russian: String): Boolean {
+        if (name !in getFilesForFolder(folderIndex)) return false
+        val en = english.trim()
+        val ru = russian.trim()
+        if (en.isEmpty() || ru.isEmpty() || en.contains("|") || ru.contains("|")) return false
+        val rows = org.json.JSONArray()
+        rows.put(org.json.JSONArray(listOf(en, ru)))
+        loadWords(folderIndex, name).forEach {
+            rows.put(org.json.JSONArray(listOf(it.english, it.russian)))
+        }
+        preferences.edit().putString("table_${folderIndex}_$name", rows.toString()).apply()
+        return true
     }
 }
