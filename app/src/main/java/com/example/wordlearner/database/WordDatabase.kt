@@ -72,6 +72,7 @@ abstract class WordDatabase : RoomDatabase() {
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext,
                     WordDatabase::class.java, "wordlearner_room.db")
+                    .allowMainThreadQueries()
                     .build().also { INSTANCE = it }
             }
     }
