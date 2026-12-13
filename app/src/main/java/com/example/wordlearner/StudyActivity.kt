@@ -84,7 +84,7 @@ class StudyActivity : AppCompatActivity() {
         setContentView(R.layout.activity_study)
         supportActionBar?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
         supportActionBar?.title = android.text.SpannableString("WordLearner").apply {
-            setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.WHITE), 0, length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.parseColor("#888888")), 0, length, 0)
         }
         window.statusBarColor = android.graphics.Color.BLACK
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false

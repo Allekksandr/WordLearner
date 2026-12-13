@@ -17,14 +17,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="40dp"
-        android:textColor="#FFFFFF"
+        android:textColor="#424242"
         android:textSize="16sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Переведите слово:"
-        android:textColor="#FFFFFF"
+        android:textColor="#AAAAAA"
         android:textSize="18sp"
         android:layout_marginBottom="8dp" />
 
@@ -38,7 +38,7 @@
         android:padding="12dp"
         android:background="#121212"
         android:text="word"
-        android:textColor="#FFFFFF"
+        android:textColor="#AAAAAA"
         android:textSize="32sp"
         android:textStyle="bold"
         android:layout_marginBottom="12dp" />
@@ -77,7 +77,7 @@
             android:text="❓ Подсказка"
             android:textSize="16sp"
             android:backgroundTint="#424242"
-            android:textColor="#FFFFFF"
+            android:textColor="#AAAAAA"
             android:padding="12dp"
             android:layout_marginEnd="8dp" />
 
@@ -89,7 +89,7 @@
             android:text="✅ Проверить"
             android:textSize="16sp"
             android:backgroundTint="#424242"
-            android:textColor="#FFFFFF"
+            android:textColor="#AAAAAA"
             android:padding="12dp"
             android:layout_marginStart="8dp" />
 
