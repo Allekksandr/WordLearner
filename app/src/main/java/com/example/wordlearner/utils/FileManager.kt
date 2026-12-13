@@ -145,4 +145,74 @@ class FileManager(context: Context) {
             count
         }
     }
+
+    fun exportBackup(output: java.io.OutputStream) {
+        val root = tx {
+            val folders = org.json.JSONArray()
+            dao.getFolders().forEach { f ->
+                val lists = org.json.JSONArray()
+                dao.getLists(f.id).forEach { l ->
+                    val words = org.json.JSONArray()
+                    dao.getWords(l.id).forEach { w ->
+                        words.put(org.json.JSONObject().put("english", w.english)
+                            .put("russian", w.russian).put("learning", w.learning)
+                            .put("correctCount", w.correctCount).put("errorCount", w.errorCount))
+                    }
+                    lists.put(org.json.JSONObject().put("name", l.name).put("words", words))
+                }
+                folders.put(org.json.JSONObject().put("name", f.name).put("lists", lists))
+            }
+            val settings = org.json.JSONObject()
+            app.getSharedPreferences("wordlearner_settings", Context.MODE_PRIVATE).all.forEach { (k,v) ->
+                if (v is String || v is Boolean || v is Number) settings.put(k, v)
+            }
+            org.json.JSONObject().put("format", "WordLearner").put("version", 1)
+                .put("folders", folders).put("settings", settings)
+        }
+        output.write(root.toString().toByteArray(Charsets.UTF_8))
+        output.flush()
+    }
+
+    fun restoreBackup(input: java.io.InputStream): Int {
+        val root = org.json.JSONObject(input.bufferedReader(Charsets.UTF_8).readText())
+        require(root.getString("format") == "WordLearner" && root.getInt("version") == 1)
+        val folders = root.getJSONArray("folders")
+        val settings = root.getJSONObject("settings")
+        val editor = app.getSharedPreferences("wordlearner_settings", Context.MODE_PRIVATE).edit().clear()
+        settings.keys().forEach { key ->
+            when (val value = settings.get(key)) {
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Number -> editor.putFloat(key, value.toFloat())
+                is String -> editor.putString(key, value)
+                else -> error("Unsupported setting: " + key)
+            }
+        }
+        val count = tx {
+            dao.getFolders().forEach { dao.deleteFolder(it) }
+            var count = 0
+            for (i in 0 until folders.length()) {
+                val f = folders.getJSONObject(i)
+                val fid = dao.insertFolder(FolderEntity(name = f.getString("name"), position = i))
+                val lists = f.getJSONArray("lists")
+                for (j in 0 until lists.length()) {
+                    val l = lists.getJSONObject(j)
+                    val lid = dao.insertList(WordListEntity(folderId = fid, name = l.getString("name"), position = j))
+                    val words = l.getJSONArray("words")
+                    dao.insertWords(List(words.length()) { k ->
+                        val w = words.getJSONObject(k)
+                        WordEntity(listId = lid, english = w.getString("english"),
+                            russian = w.getString("russian"), learning = w.getBoolean("learning"),
+                            position = k, correctCount = w.optInt("correctCount"), errorCount = w.optInt("errorCount"))
+                    })
+                    check(dao.getWords(lid).size == words.length())
+                    count += words.length()
+                }
+            }
+            count
+        }
+        check(editor.commit())
+        return count
+    }
 }
