@@ -191,6 +191,7 @@ class StudyActivity : AppCompatActivity() {
         }
         btnHelp.setOnClickListener {
             if (!finishAfterSpeech) {
+                manager.recordAttempt(folder, listName, rowIndices[currentIndex], false)
                 mistakes = maxOf(2, mistakes)
                 message("Подсказка. Введите перевод самостоятельно")
                 reveal()
@@ -230,14 +231,7 @@ class StudyActivity : AppCompatActivity() {
         if (answer.isEmpty()) { message("Введите перевод"); return }
         val correct = correctAnswer()
         if (answer.equals(correct, ignoreCase = true)) {
-            if (mistakes == 0) {
-                val all = manager.loadWords(folder, listName).toMutableList()
-                val index = rowIndices[currentIndex]
-                if (index in all.indices) {
-                    all[index] = all[index].copy(learning = false)
-                    manager.saveWords(folder, listName, all)
-                }
-            }
+            manager.recordAttempt(folder, listName, rowIndices[currentIndex], true, mistakes == 0)
             message("✓ Верно!")
             finishAfterSpeech = currentIndex == words.lastIndex && speech != null
             if (!speakAnswer(correct)) finishAfterSpeech = false
@@ -253,6 +247,7 @@ class StudyActivity : AppCompatActivity() {
                 else editAnswer.postDelayed({ if (!isDestroyed && !isFinishing) finish() }, 1200)
             }
         } else {
+            manager.recordAttempt(folder, listName, rowIndices[currentIndex], false)
             mistakes++
             if (mistakes == 1) {
                 replaceAnswer("")
