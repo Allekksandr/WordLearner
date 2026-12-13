@@ -67,7 +67,15 @@ class StudyActivity : AppCompatActivity() {
         }
         val engine = speech ?: return false
         val locale = if (direction == "eng_to_rus") java.util.Locale("ru", "RU") else java.util.Locale.US
-        if (engine.setLanguage(locale) < 0) return false
+        val prefs = getSharedPreferences("wordlearner_settings", MODE_PRIVATE)
+        val selectedEngine = prefs.getString("tts_engine", "") ?: ""
+        val key = if (direction == "eng_to_rus") "voice_ru_" else "voice_en_"
+        val name = prefs.getString(key + selectedEngine, "")
+        val voice = engine.voices.orEmpty().firstOrNull { it.name == name && it.locale.language == locale.language }
+        if (voice == null || engine.setVoice(voice) < 0) {
+            if (engine.setLanguage(locale) < 0) return false
+        }
+        engine.setSpeechRate(prefs.getFloat("speech_rate", 1f))
         return engine.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "answer") ==
             android.speech.tts.TextToSpeech.SUCCESS
     }
@@ -150,7 +158,8 @@ class StudyActivity : AppCompatActivity() {
         }
 
         if (intent.getBooleanExtra("speech", false)) {
-            speech = android.speech.tts.TextToSpeech(this) { status ->
+            val selectedEngine = getSharedPreferences("wordlearner_settings", MODE_PRIVATE).getString("tts_engine", "")
+            speech = android.speech.tts.TextToSpeech(this, { status ->
                 runOnUiThread {
                     if (!isDestroyed && status == android.speech.tts.TextToSpeech.SUCCESS) {
                         speechReady = true
@@ -168,7 +177,7 @@ class StudyActivity : AppCompatActivity() {
                         speech = null
                     }
                 }
-            }
+            }, selectedEngine?.takeIf { it.isNotEmpty() })
         }
         showWord()
 
