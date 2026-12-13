@@ -185,8 +185,8 @@ class FileManager(context: Context) {
         settings.keys().forEach { key ->
             when (val value = settings.get(key)) {
                 is Boolean -> editor.putBoolean(key, value)
-                is Int -> editor.putInt(key, value)
-                is Long -> editor.putLong(key, value)
+                is Int -> if (key == "speech_rate") editor.putFloat(key, value.toFloat()) else editor.putInt(key, value)
+                is Long -> if (key == "speech_rate") editor.putFloat(key, value.toFloat()) else editor.putLong(key, value)
                 is Number -> editor.putFloat(key, value.toFloat())
                 is String -> editor.putString(key, value)
                 else -> error("Unsupported setting: " + key)
