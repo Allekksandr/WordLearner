@@ -18,7 +18,32 @@ class StudyActivity : AppCompatActivity() {
 
     private var words = listOf<Word>()
     private var currentIndex = 0
-    private var isHelpUsed = false
+    private var mistakes = 0
+    private var revealed = false
+    private var internalEdit = false
+    private lateinit var notice: TextView
+    private lateinit var manager: com.example.wordlearner.utils.FileManager
+    private var folder = -1
+    private var listName = ""
+    private var rowIndices = listOf<Int>()
+    private fun message(text: String) { notice.text = text }
+    private fun paint(color: String) {
+        editAnswer.setBackgroundColor(android.graphics.Color.parseColor(color))
+        editAnswer.setTextColor(if (color == "#E6C84F") android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    }
+    private fun replaceAnswer(text: String) {
+        internalEdit = true
+        editAnswer.setText(text)
+        internalEdit = false
+    }
+    private fun reveal() {
+        revealed = true
+        replaceAnswer(correctAnswer())
+        editAnswer.selectAll()
+        paint("#E6C84F")
+        speakAnswer(correctAnswer())
+    }
+    private fun correctAnswer() = if (direction == "eng_to_rus") words[currentIndex].russian else words[currentIndex].english
     private var direction = "eng_to_rus" // по умолчанию
 
     private var speech: android.speech.tts.TextToSpeech? = null
@@ -55,6 +80,19 @@ class StudyActivity : AppCompatActivity() {
         editAnswer = findViewById(R.id.editAnswer)
         btnHelp = findViewById(R.id.btnHelp)
         btnCheck = findViewById(R.id.btnCheck)
+        notice = findViewById(R.id.studyNotice)
+        editAnswer.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!internalEdit) {
+                    revealed = false
+                    paint("#424242")
+                }
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        editAnswer.setOnFocusChangeListener { _, focused -> if (focused && revealed) editAnswer.selectAll() }
+        editAnswer.setOnClickListener { if (revealed) editAnswer.selectAll() }
         val scroll = findViewById<android.widget.ScrollView>(R.id.studyScroll)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
             val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
@@ -74,19 +112,21 @@ class StudyActivity : AppCompatActivity() {
             } else false
         }
 
-        // Загружаем слова
-        val wordStrings = intent.getStringArrayListExtra("words") ?: arrayListOf()
-        words = wordStrings.map {
-            val parts = it.split("|")
-            Word(parts[0], parts[1])
-        }
-
+        manager = com.example.wordlearner.utils.FileManager(this)
+        folder = intent.getIntExtra("folder", -1)
+        listName = intent.getStringExtra("listName") ?: ""
+        val all = manager.loadWords(folder, listName)
+        rowIndices = savedInstanceState?.getIntegerArrayList("rows") ?: all.indices.filter { all[it].learning }
+        rowIndices = rowIndices.filter { it in all.indices }
+        words = rowIndices.map { all[it] }
+        currentIndex = (savedInstanceState?.getInt("index") ?: 0).coerceIn(0, maxOf(0, words.lastIndex))
         // Получаем направление
         direction = intent.getStringExtra("direction") ?: "eng_to_rus"
 
         if (words.isEmpty()) {
-            Toast.makeText(this, "Нет слов для изучения", Toast.LENGTH_SHORT).show()
-            finish()
+            message("Нет слов для изучения")
+            btnCheck.isEnabled = false
+            btnHelp.isEnabled = false
             return
         }
 
@@ -113,19 +153,19 @@ class StudyActivity : AppCompatActivity() {
         }
         showWord()
 
+        if (savedInstanceState != null) {
+            mistakes = savedInstanceState.getInt("mistakes")
+            revealed = savedInstanceState.getBoolean("revealed")
+            replaceAnswer(savedInstanceState.getString("answer") ?: "")
+            paint(if (revealed) "#E6C84F" else if (mistakes > 0 && editAnswer.text.isEmpty()) "#872B2B" else "#424242")
+            if (revealed) editAnswer.selectAll()
+            message(savedInstanceState.getString("notice") ?: "")
+        }
         btnHelp.setOnClickListener {
-            if (!isHelpUsed) {
-                // Вставляем правильный перевод в зависимости от направления
-                val correctAnswer = if (direction == "eng_to_rus") {
-                    words[currentIndex].russian
-                } else {
-                    words[currentIndex].english
-                }
-                editAnswer.setText(correctAnswer)
-                speakAnswer(correctAnswer)
-                isHelpUsed = true
-            } else {
-                Toast.makeText(this, "Подсказка уже использована", Toast.LENGTH_SHORT).show()
+            if (!finishAfterSpeech) {
+                mistakes = maxOf(2, mistakes)
+                message("Подсказка. Введите перевод самостоятельно")
+                reveal()
             }
         }
 
@@ -144,47 +184,68 @@ class StudyActivity : AppCompatActivity() {
             words[currentIndex].russian
         }
         txtWord.text = displayWord
-        editAnswer.text.clear()
+        replaceAnswer("")
         editAnswer.requestFocus()
-        isHelpUsed = false
-        editAnswer.setBackgroundColor(resources.getColor(android.R.color.white, null))
+        mistakes = 0
+        revealed = false
+        paint("#424242")
     }
 
     private fun checkAnswer() {
-        if (finishAfterSpeech || isFinishing) return
-        val userAnswer = editAnswer.text.toString().trim()
-        val correctAnswer = if (direction == "eng_to_rus") {
-            words[currentIndex].russian
-        } else {
-            words[currentIndex].english
+        if (finishAfterSpeech || isFinishing || words.isEmpty()) return
+        if (revealed) {
+            message("Введите перевод самостоятельно")
+            editAnswer.selectAll()
+            return
         }
-
-        val correct = userAnswer.equals(correctAnswer, ignoreCase = true)
-        finishAfterSpeech = correct && currentIndex == words.lastIndex && speech != null
-        val speaking = speakAnswer(userAnswer)
-        if (!speaking) finishAfterSpeech = false
-        if (correct) {
-            Toast.makeText(this, "✅ Правильно!", Toast.LENGTH_SHORT).show()
-            nextWord()
-        } else {
-            Toast.makeText(this, "❌ Неправильно. Попробуй еще раз", Toast.LENGTH_SHORT).show()
-            editAnswer.setBackgroundColor(resources.getColor(android.R.color.holo_red_light, null))
-        }
-    }
-
-    private fun nextWord() {
-        if (currentIndex < words.size - 1) {
-            currentIndex++
-            showWord()
-        } else {
-            Toast.makeText(this, "🎉 Поздравляю! Все слова изучены!", Toast.LENGTH_LONG).show()
-            if (finishAfterSpeech) {
+        val answer = editAnswer.text.toString().trim()
+        if (answer.isEmpty()) { message("Введите перевод"); return }
+        val correct = correctAnswer()
+        if (answer.equals(correct, ignoreCase = true)) {
+            if (mistakes == 0) {
+                val all = manager.loadWords(folder, listName).toMutableList()
+                val index = rowIndices[currentIndex]
+                if (index in all.indices) {
+                    all[index] = all[index].copy(learning = false)
+                    manager.saveWords(folder, listName, all)
+                }
+            }
+            message("✓ Верно!")
+            finishAfterSpeech = currentIndex == words.lastIndex && speech != null
+            if (!speakAnswer(correct)) finishAfterSpeech = false
+            if (currentIndex < words.lastIndex) {
+                currentIndex++
+                showWord()
+            } else {
+                message("Обучение завершено")
                 btnCheck.isEnabled = false
                 btnHelp.isEnabled = false
                 editAnswer.isEnabled = false
-                editAnswer.postDelayed({ if (!isDestroyed && !isFinishing) finish() }, 10000)
-            } else finish()
+                if (finishAfterSpeech) editAnswer.postDelayed({ if (!isDestroyed && !isFinishing) finish() }, 10000)
+                else editAnswer.postDelayed({ if (!isDestroyed && !isFinishing) finish() }, 1200)
+            }
+        } else {
+            mistakes++
+            if (mistakes == 1) {
+                replaceAnswer("")
+                paint("#872B2B")
+                message("✗ Неверно. Попробуйте ещё раз")
+            } else {
+                message("✗ Неверно. Запомните правильный перевод")
+                reveal()
+            }
+            editAnswer.requestFocus()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putIntegerArrayList("rows", ArrayList(rowIndices))
+        outState.putInt("index", currentIndex)
+        outState.putInt("mistakes", mistakes)
+        outState.putBoolean("revealed", revealed)
+        outState.putString("answer", editAnswer.text.toString())
+        outState.putString("notice", notice.text.toString())
+        super.onSaveInstanceState(outState)
     }
 
     private fun updateKeyboard() {
