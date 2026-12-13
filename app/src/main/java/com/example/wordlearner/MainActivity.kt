@@ -54,10 +54,137 @@ class MainActivity : AppCompatActivity() {
 
         currentFolderIndex = settings.getInt("selected_folder", savedInstanceState?.getInt("folder", -1) ?: -1)
         if (currentFolderIndex !in fileManager.getFolders().indices) currentFolderIndex = -1
+        findViewById<android.widget.Button>(R.id.btnVoice).setOnClickListener { showVoiceSettings() }
         setupFolderList()
         if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
         findViewById<android.widget.Button>(R.id.btnList).setOnClickListener { showListDialog() }
         findViewById<android.widget.Button>(R.id.btnFolder).setOnClickListener { showFolderDialog(null) }
+    }
+
+    private fun showVoiceSettings() {
+        val prefs = settings
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = 1
+            setPadding(24, 12, 24, 12)
+        }
+        fun label(s: String) { root.addView(TextView(this).apply { text = s }) }
+        fun spinner() = android.widget.Spinner(this).also { root.addView(it) }
+        fun fill(s: android.widget.Spinner, items: List<String>) {
+            s.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items)
+        }
+        label("Синтезатор речи")
+        val engines = spinner()
+        label("Английский голос")
+        val en = spinner()
+        label("Русский голос")
+        val ru = spinner()
+        val speedLabel = TextView(this)
+        root.addView(speedLabel)
+        val speed = android.widget.SeekBar(this).apply {
+            max = 10
+            progress = ((prefs.getFloat("speech_rate", 1f) - 0.5f) * 10).toInt().coerceIn(0, 10)
+        }
+        root.addView(speed)
+        fun rate() = 0.5f + speed.progress / 10f
+        fun updateRate() { speedLabel.text = "Скорость: " + String.format(java.util.Locale.US, "%.1fx", rate()) }
+        updateRate()
+        speed.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, user: Boolean) { updateRate() }
+            override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+        })
+        var tts: android.speech.tts.TextToSpeech? = null
+        var ready = false
+        var closed = false
+        var generation = 0
+        var engineNames = listOf("")
+        var enVoices = emptyList<android.speech.tts.Voice>()
+        var ruVoices = emptyList<android.speech.tts.Voice>()
+        var loadedEngine: String? = null
+        fun chosen(s: android.widget.Spinner, voices: List<android.speech.tts.Voice>) =
+            voices.getOrNull(s.selectedItemPosition - 1)
+        fun preview(s: android.widget.Spinner, voices: List<android.speech.tts.Voice>, locale: java.util.Locale, sample: String) {
+            val t = tts
+            if (!ready || t == null) { toast("Синтезатор ещё не готов"); return }
+            val voice = chosen(s, voices)
+            val result = if (voice != null) t.setVoice(voice) else t.setLanguage(locale)
+            if (result < 0) { toast("Голос недоступен"); return }
+            t.setSpeechRate(rate())
+            if (t.speak(sample, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "preview") < 0) toast("Ошибка озвучивания")
+        }
+        root.addView(android.widget.Button(this).apply {
+            text = "Прослушать английский"
+            setOnClickListener { preview(en, enVoices, java.util.Locale.US, "Hello! This is an example of English pronunciation.") }
+        })
+        root.addView(android.widget.Button(this).apply {
+            text = "Прослушать русский"
+            setOnClickListener { preview(ru, ruVoices, java.util.Locale("ru", "RU"), "Здравствуйте! Это пример произношения.") }
+        })
+        val scroll = android.widget.ScrollView(this).apply { addView(root) }
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Настройки озвучивания")
+            .setView(scroll).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create()
+        fun load(engine: String) {
+            if (closed || loadedEngine == engine) return
+            loadedEngine = engine
+            val token = ++generation
+            ready = false
+            dialog.getButton(-1)?.isEnabled = false
+            tts?.stop(); tts?.shutdown()
+            enVoices = emptyList(); ruVoices = emptyList()
+            fill(en, listOf("Загрузка...")); fill(ru, listOf("Загрузка..."))
+            tts = android.speech.tts.TextToSpeech(this, { status ->
+                root.post {
+                    if (!closed && token == generation) {
+                        ready = status == android.speech.tts.TextToSpeech.SUCCESS
+                        if (ready) {
+                            val voices = tts?.voices.orEmpty().sortedBy { it.name }
+                            enVoices = voices.filter { it.locale.language == "en" }
+                            ruVoices = voices.filter { it.locale.language == "ru" }
+                            fun populate(s: android.widget.Spinner, list: List<android.speech.tts.Voice>, key: String) {
+                                fill(s, listOf("По умолчанию") + list.map {
+                                    it.locale.getDisplayName(java.util.Locale("ru")) + " — " + it.name +
+                                        if (it.isNetworkConnectionRequired) " (интернет)" else ""
+                                })
+                                val saved = prefs.getString(key + engine, "")
+                                s.setSelection(list.indexOfFirst { it.name == saved } + 1)
+                            }
+                            populate(en, enVoices, "voice_en_")
+                            populate(ru, ruVoices, "voice_ru_")
+                            dialog.getButton(-1)?.isEnabled = true
+                        } else {
+                            fill(en, listOf("Недоступно")); fill(ru, listOf("Недоступно"))
+                            toast("Не удалось запустить синтезатор")
+                        }
+                    }
+                }
+            }, engine.ifEmpty { null })
+        }
+        dialog.setOnDismissListener { closed = true; generation++; tts?.stop(); tts?.shutdown(); tts = null }
+        dialog.show()
+        dialog.getButton(-1).isEnabled = false
+        dialog.getButton(-1).setOnClickListener {
+            if (ready) {
+                val engine = loadedEngine ?: ""
+                prefs.edit().putString("tts_engine", engine)
+                    .putString("voice_en_" + engine, chosen(en, enVoices)?.name ?: "")
+                    .putString("voice_ru_" + engine, chosen(ru, ruVoices)?.name ?: "")
+                    .putFloat("speech_rate", rate()).apply()
+                dialog.dismiss()
+            }
+        }
+        val probe = android.speech.tts.TextToSpeech(this) { _ -> }
+        val available = probe.engines.orEmpty()
+        probe.shutdown()
+        engineNames = listOf("") + available.map { it.name }
+        fill(engines, listOf("Системный по умолчанию") + available.map { it.label ?: it.name })
+        engines.setSelection(engineNames.indexOf(prefs.getString("tts_engine", "")).coerceAtLeast(0))
+        engines.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                load(engineNames[position])
+            }
+        }
+        load(engineNames[engines.selectedItemPosition.coerceAtLeast(0)])
     }
 
     private fun setupFolderList() {
