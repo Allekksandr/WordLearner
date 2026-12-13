@@ -21,6 +21,9 @@
             <RadioButton android:id="@+id/radioRusToEng" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Rus→Eng" android:textColor="#FFFFFF" android:buttonTint="#03DAC6" android:checked="true"/>
         </RadioGroup>
     </LinearLayout>
+    <Button android:id="@+id/btnVoice" android:layout_width="match_parent"
+        android:layout_height="48dp" android:backgroundTint="#424242"
+        android:textColor="#AAAAAA" android:text="🔊 Выбор голоса"/>
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#424242"/>
     <TextView android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:text="📁 Папки:" android:textColor="#AAAAAA" android:textSize="16sp"/>
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerViewFolders" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
