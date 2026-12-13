@@ -17,7 +17,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var txtFolderTitle: TextView
     private lateinit var radioDirection: RadioGroup
 
+    private val settings by lazy { getSharedPreferences("wordlearner_settings", MODE_PRIVATE) }
+
     private var currentFolderIndex = -1
+        set(value) {
+            field = value
+            settings.edit().putInt("selected_folder", value).apply()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,7 +38,21 @@ class MainActivity : AppCompatActivity() {
         txtFolderTitle = findViewById(R.id.txtFolderTitle)
         radioDirection = findViewById(R.id.radioDirection)
 
-        currentFolderIndex = savedInstanceState?.getInt("folder", -1) ?: -1
+        val speech = findViewById<android.widget.CheckBox>(R.id.checkSpeech)
+        speech.isChecked = settings.getBoolean("speech", speech.isChecked)
+        radioDirection.check(if (settings.getBoolean("eng_to_rus",
+                radioDirection.checkedRadioButtonId == R.id.radioEngToRus))
+            R.id.radioEngToRus else R.id.radioRusToEng)
+        speech.setOnCheckedChangeListener { _, checked ->
+            settings.edit().putBoolean("speech", checked).apply()
+        }
+        radioDirection.setOnCheckedChangeListener { _, checkedId ->
+            if (checkedId == R.id.radioEngToRus || checkedId == R.id.radioRusToEng) {
+                settings.edit().putBoolean("eng_to_rus", checkedId == R.id.radioEngToRus).apply()
+            }
+        }
+
+        currentFolderIndex = settings.getInt("selected_folder", savedInstanceState?.getInt("folder", -1) ?: -1)
         if (currentFolderIndex !in fileManager.getFolders().indices) currentFolderIndex = -1
         setupFolderList()
         if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
