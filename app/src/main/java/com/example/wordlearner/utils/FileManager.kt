@@ -122,8 +122,9 @@ class FileManager(context: Context) {
     }
 
     fun importLegacyBackup(input: java.io.InputStream): Int {
-        val folders = LegacyDatabaseReader.read(app, input)
-        return tx {
+        val backup = LegacyDatabaseReader.read(app, input)
+        val folders = backup.folders
+        val imported = tx {
             var count = 0
             folders.forEach { f ->
                 val existing = dao.getFolders()
@@ -144,6 +145,8 @@ class FileManager(context: Context) {
             }
             count
         }
+        backup.progress?.let { check(app.getSharedPreferences("wordlearner_settings", Context.MODE_PRIVATE).edit().putString("legacy_study_progress_xml", it).commit()) }
+        return imported
     }
 
     fun exportBackup(output: java.io.OutputStream) {
