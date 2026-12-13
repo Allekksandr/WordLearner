@@ -24,14 +24,20 @@ class StudyActivity : AppCompatActivity() {
     private var speech: android.speech.tts.TextToSpeech? = null
     private var speechReady = false
 
-    private fun speakCurrent() {
-        if (!speechReady || currentIndex !in words.indices) return
-        val english = direction == "eng_to_rus"
-        val engine = speech ?: return
-        val locale = if (english) java.util.Locale.US else java.util.Locale("ru", "RU")
-        if (engine.setLanguage(locale) >= 0) engine.speak(
-            if (english) words[currentIndex].english else words[currentIndex].russian,
-            android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "word_$currentIndex")
+    private var pendingSpeech: String? = null
+    private var finishAfterSpeech = false
+
+    private fun speakAnswer(text: String): Boolean {
+        if (text.isBlank() || speech == null) return false
+        if (!speechReady) {
+            pendingSpeech = text
+            return true
+        }
+        val engine = speech ?: return false
+        val locale = if (direction == "eng_to_rus") java.util.Locale("ru", "RU") else java.util.Locale.US
+        if (engine.setLanguage(locale) < 0) return false
+        return engine.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "answer") ==
+            android.speech.tts.TextToSpeech.SUCCESS
     }
 
     override fun onDestroy() {
@@ -89,7 +95,18 @@ class StudyActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (!isDestroyed && status == android.speech.tts.TextToSpeech.SUCCESS) {
                         speechReady = true
-                        speakCurrent()
+                        speech?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {}
+                            override fun onDone(utteranceId: String?) { runOnUiThread { if (finishAfterSpeech && !isDestroyed) finish() } }
+                            override fun onError(utteranceId: String?) { runOnUiThread { if (finishAfterSpeech && !isDestroyed) finish() } }
+                        })
+                        val pending = pendingSpeech
+                        pendingSpeech = null
+                        if (pending != null && !speakAnswer(pending) && finishAfterSpeech) finish()
+                    } else if (finishAfterSpeech && !isDestroyed) finish()
+                    if (status != android.speech.tts.TextToSpeech.SUCCESS) {
+                        speech?.shutdown()
+                        speech = null
                     }
                 }
             }
@@ -105,6 +122,7 @@ class StudyActivity : AppCompatActivity() {
                     words[currentIndex].english
                 }
                 editAnswer.setText(correctAnswer)
+                speakAnswer(correctAnswer)
                 isHelpUsed = true
             } else {
                 Toast.makeText(this, "Подсказка уже использована", Toast.LENGTH_SHORT).show()
@@ -126,7 +144,6 @@ class StudyActivity : AppCompatActivity() {
             words[currentIndex].russian
         }
         txtWord.text = displayWord
-        speakCurrent()
         editAnswer.text.clear()
         editAnswer.requestFocus()
         isHelpUsed = false
@@ -134,6 +151,7 @@ class StudyActivity : AppCompatActivity() {
     }
 
     private fun checkAnswer() {
+        if (finishAfterSpeech || isFinishing) return
         val userAnswer = editAnswer.text.toString().trim()
         val correctAnswer = if (direction == "eng_to_rus") {
             words[currentIndex].russian
@@ -141,7 +159,11 @@ class StudyActivity : AppCompatActivity() {
             words[currentIndex].english
         }
 
-        if (userAnswer.equals(correctAnswer, ignoreCase = true)) {
+        val correct = userAnswer.equals(correctAnswer, ignoreCase = true)
+        finishAfterSpeech = correct && currentIndex == words.lastIndex && speech != null
+        val speaking = speakAnswer(userAnswer)
+        if (!speaking) finishAfterSpeech = false
+        if (correct) {
             Toast.makeText(this, "✅ Правильно!", Toast.LENGTH_SHORT).show()
             nextWord()
         } else {
@@ -156,7 +178,12 @@ class StudyActivity : AppCompatActivity() {
             showWord()
         } else {
             Toast.makeText(this, "🎉 Поздравляю! Все слова изучены!", Toast.LENGTH_LONG).show()
-            finish()
+            if (finishAfterSpeech) {
+                btnCheck.isEnabled = false
+                btnHelp.isEnabled = false
+                editAnswer.isEnabled = false
+                editAnswer.postDelayed({ if (!isDestroyed && !isFinishing) finish() }, 10000)
+            } else finish()
         }
     }
 
