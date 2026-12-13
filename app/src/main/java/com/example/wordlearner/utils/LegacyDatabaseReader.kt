@@ -8,9 +8,10 @@ import java.io.InputStream
 
 internal object LegacyDatabaseReader {
     data class Folder(val name: String, val lists: List<WordList>)
+    data class Backup(val folders: List<Folder>, val progress: String?)
     data class WordList(val name: String, val words: List<Word>)
 
-    fun read(context: Context, input: InputStream): List<Folder> {
+    fun read(context: Context, input: InputStream): Backup {
         val dir = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "legacy-").toFile()
         try {
             val allowed = setOf("word_learner_database", "word_learner_database-wal", "word_learner_database-shm")
@@ -27,8 +28,9 @@ internal object LegacyDatabaseReader {
                 require(size >= 0 && size <= 128L * 1024 * 1024)
                 total += size
                 require(total <= 256L * 1024 * 1024)
-                val leaf = name.removePrefix("./").removePrefix("databases/")
-                val output = if (leaf in allowed && (header[156] == 0.toByte() || header[156] == 48.toByte())) {
+                val normalized = name.removePrefix("./")
+                val leaf = if (normalized == "shared_prefs/study_progress.xml") "study_progress.xml" else normalized.removePrefix("databases/")
+                val output = if ((leaf in allowed || leaf == "study_progress.xml") && (header[156] == 0.toByte() || header[156] == 48.toByte())) {
                     require(seen.add(leaf))
                     File(dir, leaf).outputStream()
                 } else null
@@ -45,7 +47,7 @@ internal object LegacyDatabaseReader {
             }
             require("word_learner_database" in seen)
             File(dir, "word_learner_database-shm").delete()
-            return SQLiteDatabase.openDatabase(File(dir, "word_learner_database").path, null,
+            val folders = SQLiteDatabase.openDatabase(File(dir, "word_learner_database").path, null,
                 SQLiteDatabase.OPEN_READWRITE).use { db ->
                 db.rawQuery("PRAGMA integrity_check", null).use {
                     check(it.moveToFirst() && it.getString(0) == "ok")
@@ -70,6 +72,7 @@ internal object LegacyDatabaseReader {
                 }
                 folders
             }
+            return Backup(folders, File(dir, "study_progress.xml").takeIf { it.exists() }?.readText())
         } finally { dir.deleteRecursively() }
     }
 }
