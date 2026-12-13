@@ -2,17 +2,17 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="#121212">
-    <TextView android:layout_width="match_parent" android:layout_height="48dp"
+    <TextView android:layout_width="match_parent" android:layout_height="44dp"
         android:gravity="center" android:text="📚 Изучение слов" android:textColor="#FFFFFF"
         android:textSize="20sp" android:textStyle="bold"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal">
         <Button android:id="@+id/btnFolder" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="48dp" android:layout_marginEnd="6dp" android:backgroundTint="#424242" android:textColor="#FFFFFF" android:text="📁 ПАПКА"/>
+            android:layout_height="44dp" android:layout_marginEnd="6dp" android:backgroundTint="#424242" android:textColor="#FFFFFF" android:text="📁 ПАПКА"/>
         <Button android:id="@+id/btnList" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="48dp" android:layout_marginStart="6dp" android:backgroundTint="#424242" android:textColor="#FFFFFF" android:text="📄 СПИСОК"/>
+            android:layout_height="44dp" android:layout_marginStart="6dp" android:backgroundTint="#424242" android:textColor="#FFFFFF" android:text="📄 СПИСОК"/>
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp" android:gravity="center_vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical">
         <CheckBox android:id="@+id/checkSpeech" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="🔊" android:textColor="#FFFFFF" android:buttonTint="#03DAC6" android:checked="true"/>
         <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
@@ -22,7 +22,7 @@
         </RadioGroup>
     </LinearLayout>
     <Button android:id="@+id/btnVoice" android:layout_width="match_parent"
-        android:layout_height="48dp" android:backgroundTint="#424242"
+        android:layout_height="44dp" android:backgroundTint="#424242"
         android:textColor="#AAAAAA" android:text="🔊 Выбор голоса"/>
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#424242"/>
     <TextView android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:text="📁 Папки:" android:textColor="#AAAAAA" android:textSize="16sp"/>
