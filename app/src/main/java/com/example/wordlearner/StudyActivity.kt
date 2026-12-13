@@ -28,7 +28,14 @@ class StudyActivity : AppCompatActivity() {
     private var rowIndices = listOf<Int>()
     private fun message(text: String) { notice.text = text }
     private fun paint(color: String) {
-        editAnswer.setBackgroundColor(android.graphics.Color.parseColor(color))
+        val density = resources.displayMetrics.density
+        editAnswer.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(android.graphics.Color.parseColor(if (color == "#424242") "#2C2C2C" else color))
+            cornerRadius = 9 * density
+            setStroke(maxOf(1, density.toInt()), android.graphics.Color.parseColor("#606060"))
+        }
+        editAnswer.backgroundTintList = null
+        editAnswer.setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt())
         editAnswer.setTextColor(if (color == "#E6C84F") android.graphics.Color.BLACK else android.graphics.Color.WHITE)
     }
     private fun replaceAnswer(text: String) {
@@ -75,6 +82,12 @@ class StudyActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_study)
+        supportActionBar?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+        supportActionBar?.title = android.text.SpannableString("WordLearner").apply {
+            setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.WHITE), 0, length, 0)
+        }
+        window.statusBarColor = android.graphics.Color.BLACK
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
 
         txtWord = findViewById(R.id.txtWord)
         editAnswer = findViewById(R.id.editAnswer)
@@ -102,6 +115,12 @@ class StudyActivity : AppCompatActivity() {
         }
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         androidx.core.view.ViewCompat.requestApplyInsets(scroll)
+        editAnswer.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == android.view.KeyEvent.KEYCODE_F1 && btnHelp.isEnabled) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) btnHelp.performClick()
+                true
+            } else false
+        }
         editAnswer.setOnEditorActionListener { _, action, event ->
             if (event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
                 if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) checkAnswer()
@@ -252,6 +271,7 @@ class StudyActivity : AppCompatActivity() {
         val config = resources.configuration
         val physical = config.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY &&
             config.hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_YES
+        findViewById<View>(R.id.studyButtons).visibility = if (physical) View.GONE else View.VISIBLE
         editAnswer.showSoftInputOnFocus = !physical
         editAnswer.requestFocus()
         editAnswer.post {
