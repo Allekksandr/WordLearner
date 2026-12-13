@@ -68,7 +68,7 @@ class MainActivity : AppCompatActivity() {
         val parent = voiceButton.parent as android.widget.LinearLayout
         parent.addView(android.widget.Button(this).apply {
             text = "Резервные копии"
-            layoutParams = android.widget.LinearLayout.LayoutParams(-1, (48 * resources.displayMetrics.density).toInt())
+            layoutParams = android.widget.LinearLayout.LayoutParams(-1, (44 * resources.displayMetrics.density).toInt())
             backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#424242"))
             setTextColor(-1)
             setOnClickListener { showBackupMenu() }
@@ -260,7 +260,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupFolderList() {
         val folders = fileManager.getFolders()
-        val adapter = WordAdapter(folders, selectedItem = folders.getOrNull(currentFolderIndex), onItemLongClick = { name -> showFolderDialog(folders.indexOf(name)) }) { folderName ->
+        val adapter = WordAdapter(folders, selectedItem = folders.getOrNull(currentFolderIndex), onItemLongClick = { name -> showFolderMenu(folders.indexOf(name)) }) { folderName ->
             val index = folders.indexOf(folderName)
             currentFolderIndex = index
             setupFolderList()
@@ -270,6 +270,36 @@ class MainActivity : AppCompatActivity() {
         recyclerViewFolders.layoutManager = LinearLayoutManager(this)
         recyclerViewFolders.adapter = adapter
         if (currentFolderIndex in folders.indices) recyclerViewFolders.scrollToPosition(currentFolderIndex)
+    }
+
+    private fun showFolderMenu(index: Int) {
+        val name = fileManager.getFolders().getOrNull(index) ?: return
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(name)
+            .setItems(arrayOf("Переименовать папку", "Удалить папку")) { _, action ->
+                if (action == 0) showFolderDialog(index)
+                else androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("Удалить папку?")
+                    .setMessage("Папка «$name», все её списки и слова будут удалены. Отменить удаление нельзя.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Удалить") { _, _ ->
+                        val previous = currentFolderIndex
+                        if (fileManager.deleteFolder(index)) {
+                            val last = fileManager.getFolders().lastIndex
+                            currentFolderIndex = when {
+                                last < 0 -> -1
+                                previous > index -> previous - 1
+                                previous == index -> index.coerceAtMost(last)
+                                else -> previous
+                            }
+                            setupFolderList()
+                            if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
+                            else {
+                                recyclerViewFiles.adapter = null
+                                txtFolderTitle.text = "📄 Списки:"
+                            }
+                        }
+                    }.show()
+            }.show()
     }
 
     private fun showFolderDialog(index: Int?) {
@@ -377,7 +407,8 @@ class MainActivity : AppCompatActivity() {
         }
         val titleBar = android.widget.LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         titleBar.addView(button("‹") { dialog.dismiss() }, android.widget.LinearLayout.LayoutParams(dp(48), dp(48)))
-        titleBar.addView(label("Управление: $fileName", 20f), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        val editorTitle = label("Управление: $fileName", 18f)
+        titleBar.addView(editorTitle, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(titleBar)
         val toolbar = android.widget.LinearLayout(this)
         root.addView(toolbar)
@@ -387,7 +418,7 @@ class MainActivity : AppCompatActivity() {
         header.addView(label("🇷🇺 Русский"), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
         val all = check()
         header.addView(all, android.widget.LinearLayout.LayoutParams(dp(40), -2))
-        header.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(dp(88), 1))
+        header.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(dp(72), 1))
         val table = android.widget.LinearLayout(this).apply { orientation = 1 }
         val scroll = android.widget.ScrollView(this).apply { addView(table) }
         root.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
@@ -418,8 +449,12 @@ class MainActivity : AppCompatActivity() {
             } }
             d.show()
         }
+        fun updateTitle(words: List<com.example.wordlearner.models.Word>) {
+            editorTitle.text = "Управление: $fileName (${words.count { it.learning }} из ${words.size})"
+        }
         refresh = {
             val words = fileManager.loadWords(folderIndex, fileName)
+            updateTitle(words)
             updating = true
             all.isChecked = words.isNotEmpty() && words.all { it.learning }
             updating = false
@@ -439,10 +474,11 @@ class MainActivity : AppCompatActivity() {
                     if (index in updated.indices) {
                         updated[index] = updated[index].copy(learning = checked)
                         fileManager.saveWords(folderIndex, fileName, updated)
+                        updateTitle(updated)
                         updating = true; all.isChecked = updated.all { it.learning }; updating = false
                     }
                 }
-                row.addView(button("✏") { editWord(index) }, android.widget.LinearLayout.LayoutParams(dp(44), dp(48)))
+                row.addView(button("✏") { editWord(index) }, android.widget.LinearLayout.LayoutParams(dp(36), dp(48)))
                 row.addView(button("✕") {
                     androidx.appcompat.app.AlertDialog.Builder(this).setMessage("Удалить «${word.english}»?")
                         .setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ ->
@@ -450,7 +486,7 @@ class MainActivity : AppCompatActivity() {
                             if (index in updated.indices) updated.removeAt(index)
                             fileManager.saveWords(folderIndex, fileName, updated); refresh()
                         }.show()
-                }, android.widget.LinearLayout.LayoutParams(dp(44), dp(48)))
+                }, android.widget.LinearLayout.LayoutParams(dp(36), dp(48)))
                 table.addView(row)
                 table.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(-1, dp(2)))
             }
