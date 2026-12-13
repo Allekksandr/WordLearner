@@ -20,6 +20,8 @@ class StudyActivity : AppCompatActivity() {
     private var currentIndex = 0
     private var mistakes = 0
     private var revealed = false
+    private var retryPending = false
+    private var replacement: String? = null
     private var internalEdit = false
     private lateinit var notice: TextView
     private lateinit var manager: com.example.wordlearner.utils.FileManager
@@ -30,13 +32,13 @@ class StudyActivity : AppCompatActivity() {
     private fun paint(color: String) {
         val density = resources.displayMetrics.density
         editAnswer.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(android.graphics.Color.parseColor(if (color == "#424242") "#2C2C2C" else color))
+            setColor(android.graphics.Color.parseColor("#2C2C2C"))
             cornerRadius = 9 * density
-            setStroke(maxOf(1, density.toInt()), android.graphics.Color.parseColor("#606060"))
+            setStroke(maxOf(1, ((if (color == "#424242") 1 else 2) * density).toInt()), android.graphics.Color.parseColor(when (color) { "#872B2B" -> "#F44336"; "#E6C84F" -> "#E6C84F"; else -> "#606060" }))
         }
         editAnswer.backgroundTintList = null
         editAnswer.setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt())
-        editAnswer.setTextColor(if (color == "#E6C84F") android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        editAnswer.setTextColor(android.graphics.Color.WHITE)
     }
     private fun replaceAnswer(text: String) {
         internalEdit = true
@@ -45,6 +47,7 @@ class StudyActivity : AppCompatActivity() {
     }
     private fun reveal() {
         revealed = true
+        retryPending = true
         replaceAnswer(correctAnswer())
         editAnswer.selectAll()
         paint("#E6C84F")
@@ -106,14 +109,27 @@ class StudyActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (!internalEdit) {
+                    if (retryPending) {
+                        replacement = s?.subSequence(start, start + count)?.toString() ?: ""
+                        retryPending = false
+                    }
                     revealed = false
                     paint("#424242")
                 }
             }
-            override fun afterTextChanged(s: android.text.Editable?) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val typed = replacement ?: return
+                replacement = null
+                if (s != null && s.toString() != typed) {
+                    internalEdit = true
+                    s.replace(0, s.length, typed)
+                    editAnswer.setSelection(s.length)
+                    internalEdit = false
+                }
+            }
         })
-        editAnswer.setOnFocusChangeListener { _, focused -> if (focused && revealed) editAnswer.selectAll() }
-        editAnswer.setOnClickListener { if (revealed) editAnswer.selectAll() }
+        editAnswer.setOnFocusChangeListener { _, focused -> if (focused && retryPending) editAnswer.selectAll() }
+        editAnswer.setOnClickListener { if (retryPending) editAnswer.selectAll() }
         val scroll = findViewById<android.widget.ScrollView>(R.id.studyScroll)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
             val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
@@ -184,9 +200,10 @@ class StudyActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             mistakes = savedInstanceState.getInt("mistakes")
             revealed = savedInstanceState.getBoolean("revealed")
+            retryPending = savedInstanceState.getBoolean("retryPending", revealed)
             replaceAnswer(savedInstanceState.getString("answer") ?: "")
-            paint(if (revealed) "#E6C84F" else if (mistakes > 0 && editAnswer.text.isEmpty()) "#872B2B" else "#424242")
-            if (revealed) editAnswer.selectAll()
+            paint(if (revealed) "#E6C84F" else if (retryPending) "#872B2B" else "#424242")
+            if (retryPending) editAnswer.selectAll()
             message(savedInstanceState.getString("notice") ?: "")
         }
         btnHelp.setOnClickListener {
@@ -216,6 +233,7 @@ class StudyActivity : AppCompatActivity() {
         replaceAnswer("")
         editAnswer.requestFocus()
         mistakes = 0
+        retryPending = false
         revealed = false
         paint("#424242")
     }
@@ -250,7 +268,8 @@ class StudyActivity : AppCompatActivity() {
             manager.recordAttempt(folder, listName, rowIndices[currentIndex], false)
             mistakes++
             if (mistakes == 1) {
-                replaceAnswer("")
+                retryPending = true
+                editAnswer.selectAll()
                 paint("#872B2B")
                 message("✗ Неверно. Попробуйте ещё раз")
             } else {
@@ -266,6 +285,7 @@ class StudyActivity : AppCompatActivity() {
         outState.putInt("index", currentIndex)
         outState.putInt("mistakes", mistakes)
         outState.putBoolean("revealed", revealed)
+        outState.putBoolean("retryPending", retryPending)
         outState.putString("answer", editAnswer.text.toString())
         outState.putString("notice", notice.text.toString())
         super.onSaveInstanceState(outState)
