@@ -88,8 +88,10 @@ class MainActivity : AppCompatActivity() {
         androidx.core.view.ViewCompat.requestApplyInsets(view)
     }
 
+    private fun menuBuilder() = androidx.appcompat.app.AlertDialog.Builder(this, R.style.WordLearnerDialog)
+
     private fun showBackupMenu() {
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Резервные копии")
+        menuBuilder().setTitle("Резервные копии")
             .setItems(arrayOf("Создать резервную копию", "Восстановить резервную копию", "Импорт старой базы Samsung (data.tar)")) { _, action ->
                 val intent = android.content.Intent(if (action == 0) android.content.Intent.ACTION_CREATE_DOCUMENT else android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(android.content.Intent.CATEGORY_OPENABLE)
@@ -126,7 +128,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { toast("Ошибка: " + (e.message ?: "неверный файл")) }
         }
         if (code == 711) {
-            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Восстановить данные?")
+            menuBuilder().setTitle("Восстановить данные?")
                 .setMessage("Все текущие папки, списки, слова и настройки будут заменены. Сначала сохраните резервную копию.")
                 .setNegativeButton("Отмена", null).setPositiveButton("Восстановить") { _, _ -> execute() }.show()
         } else execute()
@@ -192,7 +194,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { preview(ru, ruVoices, java.util.Locale("ru", "RU"), "Здравствуйте! Это пример произношения.") }
         })
         val scroll = android.widget.ScrollView(this).apply { addView(root) }
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Настройки озвучивания")
+        val dialog = menuBuilder().setTitle("Настройки озвучивания")
             .setView(scroll).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create()
         fun load(engine: String) {
             if (closed || loadedEngine == engine) return
@@ -274,10 +276,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showFolderMenu(index: Int) {
         val name = fileManager.getFolders().getOrNull(index) ?: return
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(name)
+        menuBuilder().setTitle(name)
             .setItems(arrayOf("Переименовать папку", "Удалить папку")) { _, action ->
                 if (action == 0) showFolderDialog(index)
-                else androidx.appcompat.app.AlertDialog.Builder(this)
+                else menuBuilder()
                     .setTitle("Удалить папку?")
                     .setMessage("Папка «$name», все её списки и слова будут удалены. Отменить удаление нельзя.")
                     .setNegativeButton("Отмена", null)
@@ -310,7 +312,7 @@ class MainActivity : AppCompatActivity() {
             input.setText(fileManager.getFolders()[index])
             input.selectAll()
         }
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+        val dialog = menuBuilder()
             .setTitle(if (index == null) "Новая папка" else "Переименовать папку")
             .setView(input)
             .setNegativeButton("Отмена", null)
@@ -350,7 +352,7 @@ class MainActivity : AppCompatActivity() {
             hint = "Название списка"
             setSingleLine(true)
         }
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+        val dialog = menuBuilder()
             .setTitle("Новый список")
             .setView(name)
             .setNegativeButton("Отмена", null)
@@ -431,7 +433,7 @@ class MainActivity : AppCompatActivity() {
             val fields = android.widget.LinearLayout(this).apply {
                 orientation = 1; setPadding(dp(16), 0, dp(16), 0); addView(en); addView(ru)
             }
-            val d = androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert)
+            val d = menuBuilder()
                 .setTitle(if (index == null) "Добавить слово" else "Редактировать слово")
                 .setView(fields).setNegativeButton("Отмена", null)
                 .setPositiveButton(if (index == null) "Добавить" else "Сохранить", null).create()
@@ -480,7 +482,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 row.addView(button("✏") { editWord(index) }, android.widget.LinearLayout.LayoutParams(dp(36), dp(48)))
                 row.addView(button("✕") {
-                    androidx.appcompat.app.AlertDialog.Builder(this).setMessage("Удалить «${word.english}»?")
+                    menuBuilder().setMessage("Удалить «${word.english}»?")
                         .setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ ->
                             val updated = fileManager.loadWords(folderIndex, fileName).toMutableList()
                             if (index in updated.indices) updated.removeAt(index)
@@ -538,12 +540,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showListMenu(folder: Int, name: String) {
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(name)
+        menuBuilder().setTitle(name)
             .setItems(arrayOf("✏️ Переименовать список", "📄 Управление словами", "📂 Переместить в другую папку", "📥 Импортировать слова из Excel", "🗑️ Удалить список", "📤 Экспортировать слова в Excel")) { _, action ->
                 when (action) {
                     0 -> {
                         val input = android.widget.EditText(this).apply { setSingleLine(true); setText(name); selectAll() }
-                        val d = androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Переименовать список").setView(input).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create()
+                        val d = menuBuilder().setTitle("Переименовать список").setView(input).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create()
                         d.setOnShowListener { d.getButton(-1).setOnClickListener {
                             if (fileManager.relocateList(folder, name, folder, input.text.toString())) { d.dismiss(); setupFileList(folder) }
                             else input.error = "Введите уникальное непустое название"
@@ -555,7 +557,7 @@ class MainActivity : AppCompatActivity() {
                         val folders = fileManager.getFolders()
                         val targets = folders.indices.filter { it != folder }
                         if (targets.isEmpty()) toast("Нет других папок")
-                        else androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Выберите папку")
+                        else menuBuilder().setTitle("Выберите папку")
                             .setItems(targets.map { folders[it] }.toTypedArray()) { _, i ->
                                 if (fileManager.relocateList(folder, name, targets[i], name)) setupFileList(folder)
                                 else toast("В папке уже есть список с таким названием")
@@ -581,7 +583,7 @@ class MainActivity : AppCompatActivity() {
                         try { startActivityForResult(intent, 713) }
                         catch (e: Exception) { toast("Не удалось открыть выбор файла") }
                     }
-                    4 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Удалить список?")
+                    4 -> menuBuilder().setTitle("Удалить список?")
                         .setMessage("Список «$name» и все его слова будут удалены.")
                         .setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ ->
                             fileManager.deleteList(folder, name)
@@ -630,7 +632,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { toast("Ошибка импорта: ${e.message ?: "неверный файл"}") }
         }
         if (fileManager.loadWords(folder, name).isNotEmpty()) {
-            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Внимание!")
+            menuBuilder().setTitle("Внимание!")
                 .setMessage("В этом списке уже есть слова. Вы действительно хотите добавить слова из Excel в этот список? Существующие слова не будут удалены.")
                 .setNegativeButton("Отмена", null).setPositiveButton("Добавить") { _, _ -> performImport() }.show()
         } else performImport()
