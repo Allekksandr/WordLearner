@@ -37,6 +37,9 @@ class MainActivity : AppCompatActivity() {
         }
         val mainRoot = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
         applySafeInsets(mainRoot)
+        listOf(R.id.btnFolder, R.id.btnList, R.id.btnVoice).forEach { id ->
+            roundButton(findViewById<android.widget.Button>(id))
+        }
 
         fileManager = FileManager(this)
         importFolder = savedInstanceState?.getInt("importFolder", -1) ?: -1
@@ -69,7 +72,7 @@ class MainActivity : AppCompatActivity() {
         parent.addView(android.widget.Button(this).apply {
             text = "Резервные копии"
             layoutParams = android.widget.LinearLayout.LayoutParams(-1, (44 * resources.displayMetrics.density).toInt())
-            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#424242"))
+            roundButton(this)
             setTextColor(-1)
             setOnClickListener { showBackupMenu() }
         }, parent.indexOfChild(voiceButton) + 1)
@@ -77,6 +80,21 @@ class MainActivity : AppCompatActivity() {
         if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
         findViewById<android.widget.Button>(R.id.btnList).setOnClickListener { showListDialog() }
         findViewById<android.widget.Button>(R.id.btnFolder).setOnClickListener { showFolderDialog(null) }
+    }
+
+    private fun roundButton(button: android.widget.Button) {
+        val density = resources.displayMetrics.density
+        val shape = android.graphics.drawable.GradientDrawable().apply {
+            setColor(android.graphics.Color.parseColor("#424242"))
+            cornerRadius = 14 * density
+        }
+        val ripple = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x33FFFFFF), shape, null)
+        button.backgroundTintList = null
+        button.background = android.graphics.drawable.InsetDrawable(
+            ripple, (3 * density).toInt(), (4 * density).toInt(),
+            (3 * density).toInt(), (4 * density).toInt())
+        button.setTextColor(android.graphics.Color.WHITE)
     }
 
     private fun applySafeInsets(view: android.view.View) {
@@ -186,10 +204,12 @@ class MainActivity : AppCompatActivity() {
             if (t.speak(sample, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "preview") < 0) toast("Ошибка озвучивания")
         }
         root.addView(android.widget.Button(this).apply {
+            roundButton(this)
             text = "Прослушать английский"
             setOnClickListener { preview(en, enVoices, java.util.Locale.US, "Hello! This is an example of English pronunciation.") }
         })
         root.addView(android.widget.Button(this).apply {
+            roundButton(this)
             text = "Прослушать русский"
             setOnClickListener { preview(ru, ruVoices, java.util.Locale("ru", "RU"), "Здравствуйте! Это пример произношения.") }
         })
@@ -265,10 +285,11 @@ class MainActivity : AppCompatActivity() {
         val adapter = WordAdapter(folders, selectedItem = folders.getOrNull(currentFolderIndex), onItemLongClick = { name -> showFolderMenu(folders.indexOf(name)) }) { folderName ->
             val index = folders.indexOf(folderName)
             currentFolderIndex = index
-            setupFolderList()
+            (recyclerViewFolders.adapter as? WordAdapter)?.selectItem(folderName)
             setupFileList(index)
         }
 
+        recyclerViewFolders.itemAnimator = null
         recyclerViewFolders.layoutManager = LinearLayoutManager(this)
         recyclerViewFolders.adapter = adapter
         if (currentFolderIndex in folders.indices) recyclerViewFolders.scrollToPosition(currentFolderIndex)
@@ -399,7 +420,7 @@ class MainActivity : AppCompatActivity() {
         fun button(value: String, action: () -> Unit) = android.widget.Button(this).apply {
             text = value; textSize = 12f; minWidth = 0; minimumWidth = 0
             setPadding(0, 0, 0, 0)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#484848"))
+            roundButton(this)
             setTextColor(-1); setOnClickListener { action() }
         }
         fun check() = android.widget.CheckBox(this).apply {
