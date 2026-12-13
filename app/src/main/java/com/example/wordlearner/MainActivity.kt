@@ -471,7 +471,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showListMenu(folder: Int, name: String) {
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle(name)
-            .setItems(arrayOf("✏️ Переименовать список", "📄 Управление словами", "📂 Переместить в другую папку", "📥 Импортировать слова из Excel", "🗑️ Удалить список")) { _, action ->
+            .setItems(arrayOf("✏️ Переименовать список", "📄 Управление словами", "📂 Переместить в другую папку", "📥 Импортировать слова из Excel", "🗑️ Удалить список", "📤 Экспортировать слова в Excel")) { _, action ->
                 when (action) {
                     0 -> {
                         val input = android.widget.EditText(this).apply { setSingleLine(true); setText(name); selectAll() }
@@ -502,6 +502,17 @@ class MainActivity : AppCompatActivity() {
                         }
                         try { startActivityForResult(intent, 701) } catch (e: android.content.ActivityNotFoundException) { toast("Нет приложения для выбора файла") }
                     }
+                    5 -> {
+                        importFolder = folder
+                        importName = name
+                        val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                            type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                            putExtra(android.content.Intent.EXTRA_TITLE, name + ".xlsx")
+                        }
+                        try { startActivityForResult(intent, 713) }
+                        catch (e: Exception) { toast("Не удалось открыть выбор файла") }
+                    }
                     4 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Удалить список?")
                         .setMessage("Список «$name» и все его слова будут удалены.")
                         .setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ ->
@@ -516,6 +527,22 @@ class MainActivity : AppCompatActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode in 710..712) {
             if (resultCode == RESULT_OK) data?.data?.let { handleBackupResult(requestCode, it) }
+            return
+        }
+        if (requestCode == 713) {
+            val name = importName
+            importName = null
+            val uri = data?.data
+            if (resultCode == RESULT_OK && name != null && uri != null) {
+                try {
+                    check(name in fileManager.getFilesForFolder(importFolder)) { "Список недоступен" }
+                    val words = fileManager.loadWords(importFolder, name)
+                    contentResolver.openOutputStream(uri, "wt")?.use {
+                        com.example.wordlearner.utils.ExcelWriter.write(it, words)
+                    } ?: error("Не удалось открыть файл")
+                    toast("Экспортировано слов: " + words.size)
+                } catch (e: Exception) { toast("Ошибка экспорта: " + e.message) }
+            }
             return
         }
         if (requestCode != 701) return
