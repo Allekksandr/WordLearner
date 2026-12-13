@@ -9,7 +9,7 @@ import com.example.wordlearner.R
 
 class WordAdapter(
     private val items: List<String>,
-    private val selectedItem: String? = null,
+    private var selectedItem: String? = null,
     private val onItemLongClick: ((String) -> Unit)? = null,
     private val onItemClick: (String) -> Unit
 ) : RecyclerView.Adapter<WordAdapter.ViewHolder>() {
@@ -37,6 +37,15 @@ class WordAdapter(
         holder.itemView.setOnClickListener {
             onItemClick(item)
         }
+    }
+
+    fun selectItem(item: String) {
+        if (selectedItem == item) return
+        val old = items.indexOf(selectedItem)
+        selectedItem = item
+        val next = items.indexOf(item)
+        if (old >= 0) notifyItemChanged(old)
+        if (next >= 0) notifyItemChanged(next)
     }
 
     override fun getItemCount() = items.size
