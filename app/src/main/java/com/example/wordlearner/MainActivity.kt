@@ -136,143 +136,130 @@ class MainActivity : AppCompatActivity() {
     private fun showWordEditor(folderIndex: Int, fileName: String) {
         val dialog = android.app.Dialog(this)
         val root = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
+            orientation = 1
             setBackgroundColor(android.graphics.Color.parseColor("#121212"))
-            val p = (12 * resources.displayMetrics.density).toInt()
-            setPadding(p, p, p, p)
         }
-        fun label(value: String) = TextView(this).apply {
-            text = value
-            setTextColor(android.graphics.Color.WHITE)
-            textSize = 16f
-            val p = (8 * resources.displayMetrics.density).toInt()
-            setPadding(p, p, p, p)
+        fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+        fun label(value: String, size: Float = 14f) = TextView(this).apply {
+            text = value; textSize = size; setTextColor(-1)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        fun field(value: String) = android.widget.EditText(this).apply {
-            hint = value
-            setSingleLine(true)
-            setTextColor(android.graphics.Color.WHITE)
-            setHintTextColor(android.graphics.Color.LTGRAY)
+        fun button(value: String, action: () -> Unit) = android.widget.Button(this).apply {
+            text = value; textSize = 12f; minWidth = 0; minimumWidth = 0
+            setPadding(0, 0, 0, 0)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#484848"))
+            setTextColor(-1); setOnClickListener { action() }
         }
-        val top = android.widget.LinearLayout(this)
-        val back = android.widget.Button(this).apply {
-            text = "‹ Назад"
-            setOnClickListener { dialog.dismiss() }
+        fun check() = android.widget.CheckBox(this).apply {
+            buttonTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(android.graphics.Color.parseColor("#03DAC6"), android.graphics.Color.GRAY))
         }
-        top.addView(back)
-        top.addView(label(fileName), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(top)
-        val english = field("Английское слово")
-        val russian = field("Русское слово")
-        english.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
-        russian.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-        root.addView(english)
-        root.addView(russian)
-        val add = android.widget.Button(this).apply { text = "＋ Добавить" }
-        root.addView(add)
-        val count = label("")
-        root.addView(count)
-        fun row(en: String, ru: String, header: Boolean = false): android.widget.LinearLayout {
-            return android.widget.LinearLayout(this).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                setBackgroundColor(android.graphics.Color.parseColor(if (header) "#20504D" else "#202020"))
-                addView(label(en), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
-                addView(android.view.View(this@MainActivity).apply {
-                    setBackgroundColor(android.graphics.Color.DKGRAY)
-                }, android.widget.LinearLayout.LayoutParams(1, -1))
-                addView(label(ru), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
-            }
-        }
-        root.addView(row("English", "Русский", true))
-        val table = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        root.addView(label("WordLearner", 24f))
+        val notice = label("")
+        root.addView(notice)
+        root.addView(label("📄 Управление: $fileName", 20f))
+        val toolbar = android.widget.LinearLayout(this)
+        root.addView(toolbar)
+        val header = android.widget.LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        root.addView(header)
+        header.addView(label("🇬🇧 Английский"), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(label("🇷🇺 Русский"), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        val all = check()
+        header.addView(all, android.widget.LinearLayout.LayoutParams(dp(40), -2))
+        header.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(dp(80), 1))
+        val table = android.widget.LinearLayout(this).apply { orientation = 1 }
         val scroll = android.widget.ScrollView(this).apply { addView(table) }
         root.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
-        fun refresh() {
+        var updating = false
+        lateinit var refresh: () -> Unit
+        fun editWord(index: Int?) {
+            val old = index?.let { fileManager.loadWords(folderIndex, fileName).getOrNull(it) }
+            val en = android.widget.EditText(this).apply { hint = "Английское слово"; setSingleLine(true); setText(old?.english ?: "") }
+            val ru = android.widget.EditText(this).apply { hint = "Русский перевод"; setSingleLine(true); setText(old?.russian ?: "") }
+            val fields = android.widget.LinearLayout(this).apply {
+                orientation = 1; setPadding(dp(16), 0, dp(16), 0); addView(en); addView(ru)
+            }
+            val d = androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert)
+                .setTitle(if (index == null) "Добавить слово" else "Редактировать слово")
+                .setView(fields).setNegativeButton("Отмена", null)
+                .setPositiveButton(if (index == null) "Добавить" else "Сохранить", null).create()
+            d.setOnShowListener { d.getButton(-1).setOnClickListener {
+                val a = en.text.toString().trim(); val b = ru.text.toString().trim()
+                if (a.isBlank() || b.isBlank() || a.contains("|") || b.contains("|")) ru.error = "Проверьте оба поля"
+                else {
+                    val words = fileManager.loadWords(folderIndex, fileName).toMutableList()
+                    if (index == null) words.add(0, com.example.wordlearner.models.Word(a, b))
+                    else if (index in words.indices) words[index] = words[index].copy(english = a, russian = b)
+                    fileManager.saveWords(folderIndex, fileName, words)
+                    d.dismiss(); refresh()
+                    if (index == null) scroll.scrollTo(0, 0)
+                }
+            } }
+            d.show()
+        }
+        refresh = {
             val words = fileManager.loadWords(folderIndex, fileName)
-            count.text = "Слов в списке: ${words.size}"
+            updating = true
+            all.isChecked = words.isNotEmpty() && words.all { it.learning }
+            updating = false
             table.removeAllViews()
             words.forEachIndexed { index, word ->
-                table.addView(row(word.english, word.russian).apply {
-                    setOnClickListener {
-                        androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
-                            .setTitle(word.english)
-                            .setItems(arrayOf("Редактировать", "Удалить")) { _, action ->
-                                if (action == 0) {
-                                    val en = android.widget.EditText(this@MainActivity).apply { setSingleLine(true); setText(word.english) }
-                                    val ru = android.widget.EditText(this@MainActivity).apply { setSingleLine(true); setText(word.russian) }
-                                    val fields = android.widget.LinearLayout(this@MainActivity).apply { orientation = 1; addView(en); addView(ru) }
-                                    val edit = androidx.appcompat.app.AlertDialog.Builder(this@MainActivity).setTitle("Редактировать слово").setView(fields).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create()
-                                    edit.setOnShowListener {
-                                        edit.getButton(-1).setOnClickListener {
-                                            val a = en.text.toString().trim()
-                                            val b = ru.text.toString().trim()
-                                            if (a.isBlank() || b.isBlank() || a.contains("|") || b.contains("|")) { ru.error = "Проверьте оба поля" }
-                                            else {
-                                                val updated = fileManager.loadWords(folderIndex, fileName).toMutableList()
-                                                updated[index] = com.example.wordlearner.models.Word(a, b)
-                                                fileManager.saveWords(folderIndex, fileName, updated)
-                                                edit.dismiss()
-                                                refresh()
-                                            }
-                                        }
-                                    }
-                                    edit.show()
-                                } else {
-                                    androidx.appcompat.app.AlertDialog.Builder(this@MainActivity).setMessage("Удалить слово?").setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ ->
-                                        val updated = fileManager.loadWords(folderIndex, fileName).toMutableList()
-                                        updated.removeAt(index)
-                                        fileManager.saveWords(folderIndex, fileName, updated)
-                                        refresh()
-                                    }.show()
-                                }
-                            }.show()
+                val row = android.widget.LinearLayout(this).apply {
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(64)
+                    setBackgroundColor(android.graphics.Color.parseColor("#202020"))
+                }
+                row.addView(label(word.english), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(label(word.russian), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+                val selected = check().apply { isChecked = word.learning }
+                row.addView(selected, android.widget.LinearLayout.LayoutParams(dp(40), -2))
+                selected.setOnCheckedChangeListener { _, checked ->
+                    val updated = fileManager.loadWords(folderIndex, fileName).toMutableList()
+                    if (index in updated.indices) {
+                        updated[index] = updated[index].copy(learning = checked)
+                        fileManager.saveWords(folderIndex, fileName, updated)
+                        updating = true; all.isChecked = updated.all { it.learning }; updating = false
                     }
-                })
-                table.addView(android.view.View(this).apply {
-                    setBackgroundColor(android.graphics.Color.DKGRAY)
-                }, android.widget.LinearLayout.LayoutParams(-1, 1))
+                }
+                row.addView(button("✏") { editWord(index) }, android.widget.LinearLayout.LayoutParams(dp(40), -2))
+                row.addView(button("✕") {
+                    androidx.appcompat.app.AlertDialog.Builder(this).setMessage("Удалить «${word.english}»?")
+                        .setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ ->
+                            val updated = fileManager.loadWords(folderIndex, fileName).toMutableList()
+                            if (index in updated.indices) updated.removeAt(index)
+                            fileManager.saveWords(folderIndex, fileName, updated); refresh()
+                        }.show()
+                }, android.widget.LinearLayout.LayoutParams(dp(40), -2))
+                table.addView(row)
+                table.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(-1, dp(2)))
             }
-            scroll.post { scroll.scrollTo(0, 0) }
         }
-        fun addWord() {
-            if (english.text.isBlank()) { english.error = "Введите слово"; return }
-            if (russian.text.isBlank()) { russian.error = "Введите перевод"; return }
-            if (!fileManager.addWord(folderIndex, fileName, english.text.toString(), russian.text.toString())) {
-                russian.error = "Недопустимый символ или список недоступен"
-                return
+        all.setOnCheckedChangeListener { _, checked ->
+            if (!updating) {
+                fileManager.saveWords(folderIndex, fileName, fileManager.loadWords(folderIndex, fileName).map { it.copy(learning = checked) })
+                refresh()
             }
-            english.text.clear()
-            russian.text.clear()
-            english.requestFocus()
-            refresh()
         }
-        add.setOnClickListener { addWord() }
-        english.setOnEditorActionListener { _, action, _ ->
-            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) { russian.requestFocus(); true } else false
-        }
-        russian.setOnEditorActionListener { _, action, _ ->
-            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { addWord(); true } else false
-        }
-        root.addView(android.widget.Button(this).apply {
-            text = "▶ Начать изучение"
-            setOnClickListener { startStudy(folderIndex, fileName) }
-        })
+        toolbar.addView(button("＋ Добавить") { editWord(null) }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        toolbar.addView(button("💾 Сохранить") { notice.text = "Сохранено" }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        toolbar.addView(button("📚 Учить") { dialog.dismiss(); startStudy(folderIndex, fileName) }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
         dialog.setContentView(root)
         dialog.show()
         dialog.window?.setLayout(-1, -1)
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         refresh()
     }
 
     private fun startStudy(folderIndex: Int, fileName: String) {
-        val words = fileManager.loadWords(folderIndex, fileName)
+        val words = fileManager.loadWords(folderIndex, fileName).filter { it.learning }
         if (words.isEmpty()) {
-            android.widget.Toast.makeText(this, "В списке нет слов", android.widget.Toast.LENGTH_SHORT).show()
+            toast("Нет отмеченных слов для изучения")
             return
         }
         val direction = if (radioDirection.checkedRadioButtonId == R.id.radioEngToRus) "eng_to_rus" else "rus_to_eng"
         val intent = android.content.Intent(this, StudyActivity::class.java)
-        intent.putExtra("words", ArrayList(words.map { "${it.english}|${it.russian}" }))
+        intent.putExtra("folder", folderIndex)
+        intent.putExtra("listName", fileName)
         intent.putExtra("direction", direction)
         intent.putExtra("speech", findViewById<android.widget.CheckBox>(R.id.checkSpeech).isChecked)
         startActivity(intent)
