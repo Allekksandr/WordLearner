@@ -215,4 +215,16 @@ class FileManager(context: Context) {
         check(editor.commit())
         return count
     }
+
+    fun recordAttempt(folder: Int, name: String, index: Int, correct: Boolean, firstTry: Boolean = false) {
+        tx {
+            val id = list(folder, name)?.id ?: return@tx
+            val word = dao.getWords(id).getOrNull(index) ?: return@tx
+            dao.updateWord(word.copy(
+                learning = if (correct && firstTry) false else word.learning,
+                correctCount = word.correctCount + if (correct) 1 else 0,
+                errorCount = word.errorCount + if (correct) 0 else 1
+            ))
+        }
+    }
 }
