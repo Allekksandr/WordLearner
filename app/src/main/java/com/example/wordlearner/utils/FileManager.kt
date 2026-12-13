@@ -63,6 +63,15 @@ class FileManager(context: Context) {
         true
     }
 
+    fun deleteFolder(index: Int): Boolean = tx {
+        val f = folder(index) ?: return@tx false
+        dao.deleteFolder(f)
+        dao.getFolders().forEachIndexed { i, row ->
+            if (row.position != i) dao.updateFolder(row.copy(position = i))
+        }
+        true
+    }
+
     fun createList(folderIndex: Int, name: String, contents: String): Boolean = tx {
         val f = folder(folderIndex) ?: return@tx false
         val clean = name.trim()
