@@ -120,4 +120,29 @@ class FileManager(context: Context) {
     fun deleteList(folder: Int, name: String) {
         tx { list(folder, name)?.let { dao.deleteList(it) } }
     }
+
+    fun importLegacyBackup(input: java.io.InputStream): Int {
+        val folders = LegacyDatabaseReader.read(app, input)
+        return tx {
+            var count = 0
+            folders.forEach { f ->
+                val existing = dao.getFolders()
+                var name = f.name
+                var suffix = 2
+                while (existing.any { it.name.equals(name, true) }) name = "${f.name} (${suffix++})"
+                val id = dao.insertFolder(FolderEntity(name = name,
+                    position = (existing.maxOfOrNull { it.position } ?: -1) + 1))
+                f.lists.forEachIndexed { i, l ->
+                    val listId = dao.insertList(WordListEntity(folderId = id, name = l.name, position = i))
+                    dao.insertWords(l.words.mapIndexed { j, w ->
+                        WordEntity(listId = listId, english = w.english, russian = w.russian,
+                            learning = w.learning, position = j)
+                    })
+                    check(dao.getWords(listId).size == l.words.size)
+                    count += l.words.size
+                }
+            }
+            count
+        }
+    }
 }
