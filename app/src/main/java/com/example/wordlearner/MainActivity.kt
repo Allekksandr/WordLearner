@@ -55,10 +55,60 @@ class MainActivity : AppCompatActivity() {
         currentFolderIndex = settings.getInt("selected_folder", savedInstanceState?.getInt("folder", -1) ?: -1)
         if (currentFolderIndex !in fileManager.getFolders().indices) currentFolderIndex = -1
         findViewById<android.widget.Button>(R.id.btnVoice).setOnClickListener { showVoiceSettings() }
+        val voiceButton = findViewById<android.widget.Button>(R.id.btnVoice)
+        val parent = voiceButton.parent as android.widget.LinearLayout
+        parent.addView(android.widget.Button(this).apply {
+            text = "Резервные копии"
+            setOnClickListener { showBackupMenu() }
+        }, parent.indexOfChild(voiceButton) + 1)
         setupFolderList()
         if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
         findViewById<android.widget.Button>(R.id.btnList).setOnClickListener { showListDialog() }
         findViewById<android.widget.Button>(R.id.btnFolder).setOnClickListener { showFolderDialog(null) }
+    }
+
+    private fun showBackupMenu() {
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Резервные копии")
+            .setItems(arrayOf("Создать резервную копию", "Восстановить резервную копию", "Импорт старой базы Samsung (data.tar)")) { _, action ->
+                val intent = android.content.Intent(if (action == 0) android.content.Intent.ACTION_CREATE_DOCUMENT else android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                    type = if (action == 0) "application/json" else "*/*"
+                    if (action == 0) putExtra(android.content.Intent.EXTRA_TITLE, "WordLearner-backup.json")
+                }
+                try { startActivityForResult(intent, 710 + action) }
+                catch (e: Exception) { toast("Не удалось открыть выбор файла") }
+            }.show()
+    }
+
+    private fun handleBackupResult(code: Int, uri: android.net.Uri) {
+        fun execute() {
+            try {
+                when (code) {
+                    710 -> {
+                        contentResolver.openOutputStream(uri, "wt")?.use { fileManager.exportBackup(it) }
+                            ?: error("Не удалось открыть файл")
+                        toast("Резервная копия сохранена")
+                    }
+                    711 -> {
+                        val count = contentResolver.openInputStream(uri)?.use { fileManager.restoreBackup(it) }
+                            ?: error("Не удалось открыть файл")
+                        toast("Восстановлено слов: " + count)
+                        recreate()
+                    }
+                    712 -> {
+                        val count = contentResolver.openInputStream(uri)?.use { fileManager.importLegacyBackup(it) }
+                            ?: error("Не удалось открыть файл")
+                        toast("Импортировано слов: " + count)
+                        recreate()
+                    }
+                }
+            } catch (e: Exception) { toast("Ошибка: " + (e.message ?: "неверный файл")) }
+        }
+        if (code == 711) {
+            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Восстановить данные?")
+                .setMessage("Все текущие папки, списки, слова и настройки будут заменены. Сначала сохраните резервную копию.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Восстановить") { _, _ -> execute() }.show()
+        } else execute()
     }
 
     private fun showVoiceSettings() {
@@ -464,6 +514,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode in 710..712) {
+            if (resultCode == RESULT_OK) data?.data?.let { handleBackupResult(requestCode, it) }
+            return
+        }
         if (requestCode != 701) return
         val folder = importFolder
         val name = importName ?: return
