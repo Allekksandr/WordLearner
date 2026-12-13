@@ -27,7 +27,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        supportActionBar?.hide()
         setContentView(R.layout.activity_main)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.decorView.setBackgroundColor(android.graphics.Color.parseColor("#121212"))
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        val mainRoot = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
+        applySafeInsets(mainRoot)
 
         fileManager = FileManager(this)
         importFolder = savedInstanceState?.getInt("importFolder", -1) ?: -1
@@ -59,12 +68,24 @@ class MainActivity : AppCompatActivity() {
         val parent = voiceButton.parent as android.widget.LinearLayout
         parent.addView(android.widget.Button(this).apply {
             text = "Резервные копии"
+            layoutParams = android.widget.LinearLayout.LayoutParams(-1, (48 * resources.displayMetrics.density).toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#424242"))
+            setTextColor(-1)
             setOnClickListener { showBackupMenu() }
         }, parent.indexOfChild(voiceButton) + 1)
         setupFolderList()
         if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
         findViewById<android.widget.Button>(R.id.btnList).setOnClickListener { showListDialog() }
         findViewById<android.widget.Button>(R.id.btnFolder).setOnClickListener { showFolderDialog(null) }
+    }
+
+    private fun applySafeInsets(view: android.view.View) {
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(view)
     }
 
     private fun showBackupMenu() {
@@ -248,6 +269,7 @@ class MainActivity : AppCompatActivity() {
 
         recyclerViewFolders.layoutManager = LinearLayoutManager(this)
         recyclerViewFolders.adapter = adapter
+        if (currentFolderIndex in folders.indices) recyclerViewFolders.scrollToPosition(currentFolderIndex)
     }
 
     private fun showFolderDialog(index: Int?) {
@@ -331,7 +353,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showWordEditor(folderIndex: Int, fileName: String) {
-        val dialog = android.app.Dialog(this)
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         val root = android.widget.LinearLayout(this).apply {
             orientation = 1
             setBackgroundColor(android.graphics.Color.parseColor("#121212"))
@@ -339,7 +362,7 @@ class MainActivity : AppCompatActivity() {
         fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
         fun label(value: String, size: Float = 14f) = TextView(this).apply {
             text = value; textSize = size; setTextColor(-1)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(6), dp(5), dp(6), dp(5))
         }
         fun button(value: String, action: () -> Unit) = android.widget.Button(this).apply {
             text = value; textSize = 12f; minWidth = 0; minimumWidth = 0
@@ -352,10 +375,10 @@ class MainActivity : AppCompatActivity() {
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                 intArrayOf(android.graphics.Color.parseColor("#03DAC6"), android.graphics.Color.GRAY))
         }
-        root.addView(label("WordLearner", 24f))
-        val notice = label("")
-        root.addView(notice)
-        root.addView(label("📄 Управление: $fileName", 20f))
+        val titleBar = android.widget.LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        titleBar.addView(button("‹") { dialog.dismiss() }, android.widget.LinearLayout.LayoutParams(dp(48), dp(48)))
+        titleBar.addView(label("Управление: $fileName", 20f), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(titleBar)
         val toolbar = android.widget.LinearLayout(this)
         root.addView(toolbar)
         val header = android.widget.LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
@@ -364,7 +387,7 @@ class MainActivity : AppCompatActivity() {
         header.addView(label("🇷🇺 Русский"), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
         val all = check()
         header.addView(all, android.widget.LinearLayout.LayoutParams(dp(40), -2))
-        header.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(dp(80), 1))
+        header.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(dp(88), 1))
         val table = android.widget.LinearLayout(this).apply { orientation = 1 }
         val scroll = android.widget.ScrollView(this).apply { addView(table) }
         root.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
@@ -404,7 +427,7 @@ class MainActivity : AppCompatActivity() {
             words.forEachIndexed { index, word ->
                 val row = android.widget.LinearLayout(this).apply {
                     gravity = android.view.Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(64)
+                    minimumHeight = dp(48)
                     setBackgroundColor(android.graphics.Color.parseColor("#202020"))
                 }
                 row.addView(label(word.english), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
@@ -419,7 +442,7 @@ class MainActivity : AppCompatActivity() {
                         updating = true; all.isChecked = updated.all { it.learning }; updating = false
                     }
                 }
-                row.addView(button("✏") { editWord(index) }, android.widget.LinearLayout.LayoutParams(dp(40), -2))
+                row.addView(button("✏") { editWord(index) }, android.widget.LinearLayout.LayoutParams(dp(44), dp(48)))
                 row.addView(button("✕") {
                     androidx.appcompat.app.AlertDialog.Builder(this).setMessage("Удалить «${word.english}»?")
                         .setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ ->
@@ -427,7 +450,7 @@ class MainActivity : AppCompatActivity() {
                             if (index in updated.indices) updated.removeAt(index)
                             fileManager.saveWords(folderIndex, fileName, updated); refresh()
                         }.show()
-                }, android.widget.LinearLayout.LayoutParams(dp(40), -2))
+                }, android.widget.LinearLayout.LayoutParams(dp(44), dp(48)))
                 table.addView(row)
                 table.addView(android.view.View(this), android.widget.LinearLayout.LayoutParams(-1, dp(2)))
             }
@@ -439,11 +462,20 @@ class MainActivity : AppCompatActivity() {
             }
         }
         toolbar.addView(button("＋ Добавить") { editWord(null) }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
-        toolbar.addView(button("💾 Сохранить") { notice.text = "Сохранено" }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        toolbar.addView(button("💾 Сохранить") { toast("Сохранено") }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
         toolbar.addView(button("📚 Учить") { dialog.dismiss(); startStudy(folderIndex, fileName) }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
         dialog.setContentView(root)
         dialog.show()
-        dialog.window?.setLayout(-1, -1)
+        dialog.window?.let { w ->
+            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#121212")))
+            w.setLayout(-1, -1)
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
+            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+        }
+        applySafeInsets(root)
         refresh()
     }
 
