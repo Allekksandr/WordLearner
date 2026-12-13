@@ -3,18 +3,28 @@
     android:id="@+id/studyScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:fillViewport="true"
+    android:background="#121212">
 <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:padding="16dp"
-    android:gravity="center">
+    android:gravity="top|center_horizontal">
+
+    <TextView
+        android:id="@+id/studyNotice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="40dp"
+        android:textColor="#FFFFFF"
+        android:textSize="16sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Переведите слово:"
+        android:textColor="#FFFFFF"
         android:textSize="18sp"
         android:layout_marginBottom="16dp" />
 
@@ -23,6 +33,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="word"
+        android:textColor="#FFFFFF"
         android:textSize="32sp"
         android:textStyle="bold"
         android:layout_marginBottom="12dp" />
@@ -32,6 +43,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="Введите перевод..."
+        android:textColor="#FFFFFF"
+        android:textColorHint="#BBBBBB"
         android:singleLine="true"
         android:inputType="text"
         android:imeOptions="actionDone"
