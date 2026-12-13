@@ -102,6 +102,8 @@ class StudyActivity : AppCompatActivity() {
 
         txtWord = findViewById(R.id.txtWord)
         editAnswer = findViewById(R.id.editAnswer)
+        // Retry text is selected for replacement, but must not have a colored highlight.
+        editAnswer.highlightColor = android.graphics.Color.TRANSPARENT
         btnHelp = findViewById(R.id.btnHelp)
         btnCheck = findViewById(R.id.btnCheck)
         notice = findViewById(R.id.studyNotice)
