@@ -104,7 +104,7 @@ class FileManager(private val context: Context) {
             val rows = org.json.JSONArray(table)
             return List(rows.length()) { index ->
                 val row = rows.getJSONArray(index)
-                Word(row.getString(0), row.getString(1))
+                Word(row.getString(0), row.getString(1), row.optBoolean(2, true))
             }
         }
         val contents = preferences.getString("words_${folderIndex}_$name", null)
@@ -119,18 +119,12 @@ class FileManager(private val context: Context) {
         val en = english.trim()
         val ru = russian.trim()
         if (en.isEmpty() || ru.isEmpty() || en.contains("|") || ru.contains("|")) return false
-        val rows = org.json.JSONArray()
-        rows.put(org.json.JSONArray(listOf(en, ru)))
-        loadWords(folderIndex, name).forEach {
-            rows.put(org.json.JSONArray(listOf(it.english, it.russian)))
-        }
-        preferences.edit().putString("table_${folderIndex}_$name", rows.toString()).apply()
-        return true
+        return saveWords(folderIndex, name, listOf(Word(en, ru)) + loadWords(folderIndex, name))
     }
 
     private fun encode(words: List<Word>): String {
         val rows = org.json.JSONArray()
-        words.forEach { rows.put(org.json.JSONArray(listOf(it.english, it.russian))) }
+        words.forEach { rows.put(org.json.JSONArray(listOf(it.english, it.russian, it.learning))) }
         return rows.toString()
     }
 
