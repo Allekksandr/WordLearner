@@ -228,6 +228,12 @@ class FileManager(context: Context) {
         return count
     }
 
+    fun resetProgress(folder: Int, name: String): Boolean = tx {
+        val id = list(folder, name)?.id ?: return@tx false
+        dao.getWords(id).forEach { dao.updateWord(it.copy(learning = true, correctCount = 0, errorCount = 0)) }
+        true
+    }
+
     fun recordAttempt(folder: Int, name: String, index: Int, correct: Boolean, firstTry: Boolean = false) {
         tx {
             val id = list(folder, name)?.id ?: return@tx
