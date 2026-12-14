@@ -28,6 +28,23 @@ class StudyActivity : AppCompatActivity() {
     private var folder = -1
     private var listName = ""
     private var rowIndices = listOf<Int>()
+    private var stage = 1
+    private val streaks = mutableMapOf<Int, Int>()
+    private var completed = false
+
+    private fun resetStreak() {
+        if (stage == 2) streaks[rowIndices[currentIndex]] = 0
+    }
+
+    private fun nextRound(): Boolean {
+        val all = manager.loadWords(folder, listName)
+        rowIndices = all.indices.filter { all[it].learning }.shuffled()
+        if (rowIndices.isEmpty()) return false
+        stage = 2
+        words = rowIndices.map { all[it] }
+        currentIndex = 0
+        return true
+    }
     private fun message(text: String) { notice.text = text }
     private fun paint(color: String) {
         val density = resources.displayMetrics.density
@@ -161,7 +178,12 @@ class StudyActivity : AppCompatActivity() {
         folder = intent.getIntExtra("folder", -1)
         listName = intent.getStringExtra("listName") ?: ""
         val all = manager.loadWords(folder, listName)
-        rowIndices = savedInstanceState?.getIntegerArrayList("rows") ?: all.indices.filter { all[it].learning }
+        stage = savedInstanceState?.getInt("stage", 1) ?: 1
+        val savedStreaks = savedInstanceState?.getBundle("streaks")
+        savedStreaks?.keySet()?.forEach { key -> key.toIntOrNull()?.let { streaks[it] = savedStreaks.getInt(key) } }
+        completed = savedInstanceState?.getBoolean("completed") ?: false
+        if (completed) { finish(); return }
+        rowIndices = savedInstanceState?.getIntegerArrayList("rows") ?: all.indices.filter { all[it].learning }.shuffled()
         rowIndices = rowIndices.filter { it in all.indices }
         words = rowIndices.map { all[it] }
         currentIndex = (savedInstanceState?.getInt("index") ?: 0).coerceIn(0, maxOf(0, words.lastIndex))
@@ -209,7 +231,8 @@ class StudyActivity : AppCompatActivity() {
             message(savedInstanceState.getString("notice") ?: "")
         }
         btnHelp.setOnClickListener {
-            if (!finishAfterSpeech) {
+            if (!completed && !finishAfterSpeech) {
+                resetStreak()
                 manager.recordAttempt(folder, listName, rowIndices[currentIndex], false)
                 mistakes = maxOf(2, mistakes)
                 message("Подсказка. Введите перевод самостоятельно")
@@ -232,6 +255,7 @@ class StudyActivity : AppCompatActivity() {
             words[currentIndex].russian
         }
         txtWord.text = displayWord
+        supportActionBar?.subtitle = if (stage == 1) "Этап 1 · ${currentIndex + 1}/${words.size}" else "Этап 2 · ${streaks[rowIndices[currentIndex]] ?: 0}/3"
         replaceAnswer("")
         editAnswer.requestFocus()
         mistakes = 0
@@ -241,7 +265,7 @@ class StudyActivity : AppCompatActivity() {
     }
 
     private fun checkAnswer() {
-        if (finishAfterSpeech || isFinishing || words.isEmpty()) return
+        if (completed || finishAfterSpeech || isFinishing || words.isEmpty()) return
         if (revealed) {
             message("Введите перевод самостоятельно")
             editAnswer.selectAll()
@@ -251,14 +275,23 @@ class StudyActivity : AppCompatActivity() {
         if (answer.isEmpty()) { message("Введите перевод"); return }
         val correct = correctAnswer()
         if (answer.equals(correct, ignoreCase = true)) {
-            manager.recordAttempt(folder, listName, rowIndices[currentIndex], true, mistakes == 0)
-            message("✓ Верно!")
-            finishAfterSpeech = currentIndex == words.lastIndex && speech != null
-            if (!speakAnswer(correct)) finishAfterSpeech = false
-            if (currentIndex < words.lastIndex) {
+            val row = rowIndices[currentIndex]
+            val clean = mistakes == 0
+            val streak = if (stage == 2) {
+                (if (clean) (streaks[row] ?: 0) + 1 else 0).also { streaks[row] = it }
+            } else 0
+            manager.recordAttempt(folder, listName, row, true, clean && (stage == 1 || streak >= 3))
+            message(if (stage == 2) "✓ Верно! $streak/3" else "✓ Верно!")
+            val hasNext = if (currentIndex < words.lastIndex) {
                 currentIndex++
+                true
+            } else nextRound()
+            finishAfterSpeech = !hasNext && speech != null
+            if (!speakAnswer(correct)) finishAfterSpeech = false
+            if (hasNext) {
                 showWord()
             } else {
+                completed = true
                 message("Обучение завершено")
                 btnCheck.isEnabled = false
                 btnHelp.isEnabled = false
@@ -267,6 +300,7 @@ class StudyActivity : AppCompatActivity() {
                 else editAnswer.postDelayed({ if (!isDestroyed && !isFinishing) finish() }, 1200)
             }
         } else {
+            resetStreak()
             manager.recordAttempt(folder, listName, rowIndices[currentIndex], false)
             mistakes++
             if (mistakes == 1) {
@@ -283,6 +317,11 @@ class StudyActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("stage", stage)
+        outState.putBoolean("completed", completed)
+        outState.putBundle("streaks", Bundle().apply {
+            streaks.forEach { (row, count) -> putInt(row.toString(), count) }
+        })
         outState.putIntegerArrayList("rows", ArrayList(rowIndices))
         outState.putInt("index", currentIndex)
         outState.putInt("mistakes", mistakes)
