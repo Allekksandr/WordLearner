@@ -32,7 +32,6 @@ class StudyActivity : AppCompatActivity() {
     private val streaks = mutableMapOf<Int, Int>()
     private var completed = false
     private lateinit var stageLabel: TextView
-    private lateinit var progressLabel: TextView
     private lateinit var segments: List<View>
 
     private fun updateProgress() {
@@ -40,8 +39,6 @@ class StudyActivity : AppCompatActivity() {
         stageLabel.text = (if (stage == 1) "Этап 1 — изучение" else "Этап 2 — закрепление") +
             "   ${currentIndex + 1} из ${words.size}"
         val count = if (stage == 2) streaks[rowIndices[currentIndex]] ?: 0 else 0
-        progressLabel.text = "Правильных ответов: $count/3"
-        progressLabel.visibility = if (stage == 2) View.VISIBLE else View.GONE
         segments.forEachIndexed { i, view ->
             view.background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 4 * resources.displayMetrics.density
@@ -202,11 +199,9 @@ class StudyActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(4))
         }
         stageLabel = progressText()
-        stageLabel.gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+        stageLabel.gravity = android.view.Gravity.CENTER
         stageLabel.textSize = 14f
         parent.addView(stageLabel, parent.indexOfChild(editAnswer), android.widget.LinearLayout.LayoutParams(-1, -2))
-        progressLabel = progressText()
-        parent.addView(progressLabel, parent.indexOfChild(editAnswer), android.widget.LinearLayout.LayoutParams(-1, -2))
         val bar = android.widget.LinearLayout(this)
         segments = List(3) {
             View(this).also { v ->
