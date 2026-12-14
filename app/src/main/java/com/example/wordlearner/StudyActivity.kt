@@ -31,6 +31,55 @@ class StudyActivity : AppCompatActivity() {
     private var stage = 1
     private val streaks = mutableMapOf<Int, Int>()
     private var completed = false
+    private var readyToSave = false
+    private val sessionPrefs by lazy { getSharedPreferences("wordlearner_session", MODE_PRIVATE) }
+
+    private fun persistSession() {
+        if (!readyToSave) return
+        if (completed) {
+            sessionPrefs.edit().remove("active").commit()
+            return
+        }
+        val counts = org.json.JSONObject()
+        streaks.forEach { (row, count) -> counts.put(row.toString(), count) }
+        val state = org.json.JSONObject()
+            .put("folder", folder).put("listName", listName)
+            .put("direction", direction).put("speech", intent.getBooleanExtra("speech", false))
+            .put("stage", stage).put("rows", org.json.JSONArray(rowIndices))
+            .put("index", currentIndex).put("streaks", counts)
+            .put("mistakes", mistakes).put("revealed", revealed)
+            .put("retryPending", retryPending).put("answer", editAnswer.text.toString())
+            .put("notice", notice.text.toString())
+            .put("selectionStart", editAnswer.selectionStart).put("selectionEnd", editAnswer.selectionEnd)
+        sessionPrefs.edit().putString("active", state.toString()).commit()
+    }
+
+    private fun restoreSession(): Bundle? {
+        if (!intent.getBooleanExtra("resumeSession", false)) return null
+        return runCatching {
+            val state = org.json.JSONObject(sessionPrefs.getString("active", null) ?: return null)
+            if (state.getInt("folder") != folder || state.getString("listName") != listName) return null
+            val rows = state.getJSONArray("rows")
+            val counts = state.getJSONObject("streaks")
+            Bundle().apply {
+                putIntegerArrayList("rows", ArrayList(List(rows.length()) { rows.getInt(it) }))
+                putBundle("streaks", Bundle().apply { counts.keys().forEach { putInt(it, counts.getInt(it)) } })
+                for (key in listOf("stage", "index", "mistakes", "selectionStart", "selectionEnd")) putInt(key, state.optInt(key))
+                for (key in listOf("revealed", "retryPending")) putBoolean(key, state.optBoolean(key))
+                for (key in listOf("answer", "notice")) putString(key, state.optString(key))
+            }
+        }.getOrNull()
+    }
+
+    override fun onPause() {
+        persistSession()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        persistSession()
+        super.onStop()
+    }
 
     private fun resetStreak() {
         if (stage == 2) streaks[rowIndices[currentIndex]] = 0
@@ -137,7 +186,8 @@ class StudyActivity : AppCompatActivity() {
                 }
             }
             override fun afterTextChanged(s: android.text.Editable?) {
-                val typed = replacement ?: return
+                val typed = replacement
+                if (typed == null) { if (!internalEdit) persistSession(); return }
                 replacement = null
                 if (s != null && s.toString() != typed) {
                     internalEdit = true
@@ -145,6 +195,7 @@ class StudyActivity : AppCompatActivity() {
                     editAnswer.setSelection(s.length)
                     internalEdit = false
                 }
+                if (!internalEdit) persistSession()
             }
         })
         editAnswer.setOnFocusChangeListener { _, focused -> if (focused && retryPending) editAnswer.selectAll() }
@@ -178,19 +229,21 @@ class StudyActivity : AppCompatActivity() {
         folder = intent.getIntExtra("folder", -1)
         listName = intent.getStringExtra("listName") ?: ""
         val all = manager.loadWords(folder, listName)
-        stage = savedInstanceState?.getInt("stage", 1) ?: 1
-        val savedStreaks = savedInstanceState?.getBundle("streaks")
+        val restored = savedInstanceState ?: restoreSession()
+        stage = restored?.getInt("stage", 1) ?: 1
+        val savedStreaks = restored?.getBundle("streaks")
         savedStreaks?.keySet()?.forEach { key -> key.toIntOrNull()?.let { streaks[it] = savedStreaks.getInt(key) } }
-        completed = savedInstanceState?.getBoolean("completed") ?: false
-        if (completed) { finish(); return }
-        rowIndices = savedInstanceState?.getIntegerArrayList("rows") ?: all.indices.filter { all[it].learning }.shuffled()
+        completed = restored?.getBoolean("completed") ?: false
+        if (completed) { sessionPrefs.edit().remove("active").commit(); finish(); return }
+        rowIndices = restored?.getIntegerArrayList("rows") ?: all.indices.filter { all[it].learning }.shuffled()
         rowIndices = rowIndices.filter { it in all.indices }
         words = rowIndices.map { all[it] }
-        currentIndex = (savedInstanceState?.getInt("index") ?: 0).coerceIn(0, maxOf(0, words.lastIndex))
+        currentIndex = (restored?.getInt("index") ?: 0).coerceIn(0, maxOf(0, words.lastIndex))
         // Получаем направление
         direction = intent.getStringExtra("direction") ?: "eng_to_rus"
 
         if (words.isEmpty()) {
+            sessionPrefs.edit().remove("active").commit()
             message("Нет слов для изучения")
             btnCheck.isEnabled = false
             btnHelp.isEnabled = false
@@ -221,14 +274,18 @@ class StudyActivity : AppCompatActivity() {
         }
         showWord()
 
-        if (savedInstanceState != null) {
-            mistakes = savedInstanceState.getInt("mistakes")
-            revealed = savedInstanceState.getBoolean("revealed")
-            retryPending = savedInstanceState.getBoolean("retryPending", revealed)
-            replaceAnswer(savedInstanceState.getString("answer") ?: "")
+        if (restored != null) {
+            mistakes = restored.getInt("mistakes")
+            revealed = restored.getBoolean("revealed")
+            retryPending = restored.getBoolean("retryPending", revealed)
+            replaceAnswer(restored.getString("answer") ?: "")
             paint(if (revealed) "#E6C84F" else if (retryPending) "#872B2B" else "#424242")
             if (retryPending) editAnswer.selectAll()
-            message(savedInstanceState.getString("notice") ?: "")
+            else if (restored.containsKey("selectionStart")) {
+                val length = editAnswer.length()
+                editAnswer.setSelection(restored.getInt("selectionStart").coerceIn(0, length), restored.getInt("selectionEnd").coerceIn(0, length))
+            }
+            message(restored.getString("notice") ?: "")
         }
         btnHelp.setOnClickListener {
             if (!completed && !finishAfterSpeech) {
@@ -237,6 +294,7 @@ class StudyActivity : AppCompatActivity() {
                 mistakes = maxOf(2, mistakes)
                 message("Подсказка. Введите перевод самостоятельно")
                 reveal()
+                persistSession()
             }
         }
 
@@ -245,6 +303,8 @@ class StudyActivity : AppCompatActivity() {
         }
         editAnswer.requestFocus()
         updateKeyboard()
+        readyToSave = true
+        persistSession()
     }
 
     private fun showWord() {
@@ -314,9 +374,13 @@ class StudyActivity : AppCompatActivity() {
             }
             editAnswer.requestFocus()
         }
+        persistSession()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        persistSession()
+        outState.putInt("selectionStart", editAnswer.selectionStart)
+        outState.putInt("selectionEnd", editAnswer.selectionEnd)
         outState.putInt("stage", stage)
         outState.putBoolean("completed", completed)
         outState.putBundle("streaks", Bundle().apply {
