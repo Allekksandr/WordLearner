@@ -431,6 +431,56 @@ class MainActivity : AppCompatActivity() {
         recyclerViewFiles.adapter = adapter
     }
 
+    private fun resetListProgress(folder: Int, name: String, after: () -> Unit) {
+        menuBuilder().setTitle("Сбросить прогресс?")
+            .setMessage("Все слова списка «$name» будут отмечены для изучения. Обучение начнётся с первого этапа.")
+            .setNegativeButton("Отмена", null).setPositiveButton("Сбросить") { _, _ ->
+                if (fileManager.resetProgress(folder, name)) {
+                    val prefs = getSharedPreferences("wordlearner_session", MODE_PRIVATE)
+                    val state = runCatching { org.json.JSONObject(prefs.getString("active", null) ?: "") }.getOrNull()
+                    if (state != null && state.optInt("folder", -1) == folder && state.optString("listName") == name)
+                        prefs.edit().remove("active").commit()
+                    after()
+                    toast("Прогресс сброшен")
+                }
+            }.show()
+    }
+
+    private fun updateSessionSelection(folder: Int, name: String, index: Int, checked: Boolean) {
+        val prefs = getSharedPreferences("wordlearner_session", MODE_PRIVATE)
+        val state = runCatching { org.json.JSONObject(prefs.getString("active", null) ?: "") }.getOrNull() ?: return
+        if (state.optInt("folder", -1) != folder || state.optString("listName") != name) return
+        val counts = state.optJSONObject("streaks") ?: org.json.JSONObject()
+        counts.remove(index.toString())
+        state.put("streaks", counts)
+        val old = state.getJSONArray("rows")
+        val rows = MutableList(old.length()) { old.getInt(it) }
+        val cursor = state.optInt("index")
+        val current = rows.getOrNull(cursor)
+        if (checked) {
+            if (index !in rows.drop(cursor)) rows.add(index)
+        } else {
+            val before = rows.take(cursor).count { it == index }
+            rows.removeAll { it == index }
+            state.put("index", (cursor - before).coerceAtLeast(0))
+            if (current == index) {
+                state.put("answer", "").put("mistakes", 0).put("revealed", false)
+                    .put("retryPending", false).put("notice", "").put("selectionStart", 0).put("selectionEnd", 0)
+            }
+        }
+        if (state.optInt("index") >= rows.size) {
+            val allWords = fileManager.loadWords(folder, name)
+            val remaining = allWords.indices.filter { allWords[it].learning }.shuffled()
+            if (remaining.isEmpty()) { prefs.edit().remove("active").commit(); return }
+            rows.clear(); rows.addAll(remaining)
+            state.put("stage", 2).put("index", 0).put("answer", "").put("mistakes", 0)
+                .put("revealed", false).put("retryPending", false).put("notice", "")
+                .put("selectionStart", 0).put("selectionEnd", 0)
+        }
+        state.put("rows", org.json.JSONArray(rows))
+        prefs.edit().putString("active", state.toString()).commit()
+    }
+
     private fun showWordEditor(folderIndex: Int, fileName: String) {
         val dialog = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar)
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
@@ -523,6 +573,7 @@ class MainActivity : AppCompatActivity() {
                     if (index in updated.indices) {
                         updated[index] = updated[index].copy(learning = checked)
                         fileManager.saveWords(folderIndex, fileName, updated)
+                        updateSessionSelection(folderIndex, fileName, index, checked)
                         updateTitle(updated)
                         updating = true; all.isChecked = updated.all { it.learning }; updating = false
                     }
@@ -542,12 +593,14 @@ class MainActivity : AppCompatActivity() {
         }
         all.setOnCheckedChangeListener { _, checked ->
             if (!updating) {
-                fileManager.saveWords(folderIndex, fileName, fileManager.loadWords(folderIndex, fileName).map { it.copy(learning = checked) })
+                val previous = fileManager.loadWords(folderIndex, fileName)
+                fileManager.saveWords(folderIndex, fileName, previous.map { it.copy(learning = checked) })
+                previous.forEachIndexed { i, word -> if (word.learning != checked) updateSessionSelection(folderIndex, fileName, i, checked) }
                 refresh()
             }
         }
         toolbar.addView(button("＋ Добавить") { editWord(null) }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
-        toolbar.addView(button("💾 Сохранить") { toast("Сохранено") }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        toolbar.addView(button("↺ Сброс") { resetListProgress(folderIndex, fileName) { refresh() } }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
         toolbar.addView(button("📚 Учить") { dialog.dismiss(); startStudy(folderIndex, fileName) }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
         dialog.setContentView(root)
         dialog.show()
@@ -595,7 +648,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showListMenu(folder: Int, name: String) {
         menuBuilder().setTitle(name)
-            .setItems(arrayOf("✏️ Переименовать список", "📄 Управление словами", "📂 Переместить в другую папку", "📥 Импортировать слова из Excel", "🗑️ Удалить список", "📤 Экспортировать слова в Excel")) { _, action ->
+            .setItems(arrayOf("✏️ Переименовать список", "📄 Управление словами", "📂 Переместить в другую папку", "📥 Импортировать слова из Excel", "🗑️ Удалить список", "📤 Экспортировать слова в Excel", "↺ Сбросить прогресс")) { _, action ->
                 when (action) {
                     0 -> {
                         val input = android.widget.EditText(this).apply { setSingleLine(true); setText(name); selectAll() }
@@ -607,6 +660,7 @@ class MainActivity : AppCompatActivity() {
                         d.show()
                     }
                     1 -> showWordEditor(folder, name)
+                    6 -> resetListProgress(folder, name) { setupFileList(folder) }
                     2 -> {
                         val folders = fileManager.getFolders()
                         val targets = folders.indices.filter { it != folder }
