@@ -80,7 +80,32 @@ class MainActivity : AppCompatActivity() {
         if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
         findViewById<android.widget.Button>(R.id.btnList).setOnClickListener { showListDialog() }
         findViewById<android.widget.Button>(R.id.btnFolder).setOnClickListener { showFolderDialog(null) }
+        if (savedInstanceState == null) resumeStudySession()
     }
+
+    private fun resumeStudySession() {
+        val prefs = getSharedPreferences("wordlearner_session", MODE_PRIVATE)
+        val raw = prefs.getString("active", null) ?: return
+        val state = runCatching { org.json.JSONObject(raw) }.getOrNull()
+        if (state == null) { prefs.edit().remove("active").commit(); return }
+        val folder = state.optInt("folder", -1)
+        val name = state.optString("listName")
+        if (name !in fileManager.getFilesForFolder(folder)) {
+            prefs.edit().remove("active").commit()
+            return
+        }
+        currentFolderIndex = folder
+        setupFolderList()
+        setupFileList(folder)
+        startActivity(android.content.Intent(this, StudyActivity::class.java).apply {
+            putExtra("folder", folder)
+            putExtra("listName", name)
+            putExtra("direction", state.optString("direction", "eng_to_rus"))
+            putExtra("speech", state.optBoolean("speech"))
+            putExtra("resumeSession", true)
+        })
+    }
+
 
     private fun roundButton(button: android.widget.Button) {
         val density = resources.displayMetrics.density
@@ -133,6 +158,7 @@ class MainActivity : AppCompatActivity() {
                     711 -> {
                         val count = contentResolver.openInputStream(uri)?.use { fileManager.restoreBackup(it) }
                             ?: error("Не удалось открыть файл")
+                        getSharedPreferences("wordlearner_session", MODE_PRIVATE).edit().remove("active").commit()
                         toast("Восстановлено слов: " + count)
                         recreate()
                     }
@@ -545,6 +571,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val direction = if (radioDirection.checkedRadioButtonId == R.id.radioEngToRus) "eng_to_rus" else "rus_to_eng"
+        val session = runCatching {
+            org.json.JSONObject(getSharedPreferences("wordlearner_session", MODE_PRIVATE).getString("active", null) ?: "")
+        }.getOrNull()
+        if (session != null && session.optInt("folder", -1) == folderIndex && session.optString("listName") == fileName) {
+            resumeStudySession()
+            return
+        }
         val intent = android.content.Intent(this, StudyActivity::class.java)
         intent.putExtra("folder", folderIndex)
         intent.putExtra("listName", fileName)
