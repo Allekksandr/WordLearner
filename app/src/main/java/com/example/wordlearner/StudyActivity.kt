@@ -40,7 +40,8 @@ class StudyActivity : AppCompatActivity() {
         stageLabel.text = (if (stage == 1) "Этап 1 — изучение" else "Этап 2 — закрепление") +
             "   ${currentIndex + 1} из ${words.size}"
         val count = if (stage == 2) streaks[rowIndices[currentIndex]] ?: 0 else 0
-        progressLabel.text = if (stage == 2) "Правильных ответов: $count/3" else "Первичное изучение"
+        progressLabel.text = "Правильных ответов: $count/3"
+        progressLabel.visibility = if (stage == 2) View.VISIBLE else View.GONE
         segments.forEachIndexed { i, view ->
             view.background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 4 * resources.displayMetrics.density
@@ -201,7 +202,9 @@ class StudyActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(4))
         }
         stageLabel = progressText()
-        parent.addView(stageLabel, 0, android.widget.LinearLayout.LayoutParams(-1, -2))
+        stageLabel.gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+        stageLabel.textSize = 14f
+        parent.addView(stageLabel, parent.indexOfChild(editAnswer), android.widget.LinearLayout.LayoutParams(-1, -2))
         progressLabel = progressText()
         parent.addView(progressLabel, parent.indexOfChild(editAnswer), android.widget.LinearLayout.LayoutParams(-1, -2))
         val bar = android.widget.LinearLayout(this)
@@ -356,7 +359,7 @@ class StudyActivity : AppCompatActivity() {
         }
         txtWord.text = displayWord
         updateProgress()
-        supportActionBar?.subtitle = if (stage == 1) "Этап 1 · ${currentIndex + 1}/${words.size}" else "Этап 2 · ${streaks[rowIndices[currentIndex]] ?: 0}/3"
+        supportActionBar?.subtitle = null
         replaceAnswer("")
         editAnswer.requestFocus()
         mistakes = 0
