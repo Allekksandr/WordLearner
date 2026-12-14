@@ -31,6 +31,24 @@ class StudyActivity : AppCompatActivity() {
     private var stage = 1
     private val streaks = mutableMapOf<Int, Int>()
     private var completed = false
+    private lateinit var stageLabel: TextView
+    private lateinit var progressLabel: TextView
+    private lateinit var segments: List<View>
+
+    private fun updateProgress() {
+        if (currentIndex !in rowIndices.indices) return
+        stageLabel.text = (if (stage == 1) "Этап 1 — изучение" else "Этап 2 — закрепление") +
+            "   ${currentIndex + 1} из ${words.size}"
+        val count = if (stage == 2) streaks[rowIndices[currentIndex]] ?: 0 else 0
+        progressLabel.text = if (stage == 2) "Правильных ответов: $count/3" else "Первичное изучение"
+        segments.forEachIndexed { i, view ->
+            view.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 4 * resources.displayMetrics.density
+                setColor(android.graphics.Color.parseColor(if (i < count) "#29966B" else "#424242"))
+            }
+            view.visibility = if (stage == 2) View.VISIBLE else View.GONE
+        }
+    }
     private var readyToSave = false
     private val sessionPrefs by lazy { getSharedPreferences("wordlearner_session", MODE_PRIVATE) }
 
@@ -83,6 +101,7 @@ class StudyActivity : AppCompatActivity() {
 
     private fun resetStreak() {
         if (stage == 2) streaks[rowIndices[currentIndex]] = 0
+        updateProgress()
     }
 
     private fun nextRound(): Boolean {
@@ -173,6 +192,27 @@ class StudyActivity : AppCompatActivity() {
         btnHelp = findViewById(R.id.btnHelp)
         btnCheck = findViewById(R.id.btnCheck)
         notice = findViewById(R.id.studyNotice)
+        val parent = txtWord.parent as android.widget.LinearLayout
+        fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+        fun progressText() = TextView(this).apply {
+            setTextColor(android.graphics.Color.LTGRAY)
+            textSize = 16f
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        stageLabel = progressText()
+        parent.addView(stageLabel, 0, android.widget.LinearLayout.LayoutParams(-1, -2))
+        progressLabel = progressText()
+        parent.addView(progressLabel, parent.indexOfChild(editAnswer), android.widget.LinearLayout.LayoutParams(-1, -2))
+        val bar = android.widget.LinearLayout(this)
+        segments = List(3) {
+            View(this).also { v ->
+                bar.addView(v, android.widget.LinearLayout.LayoutParams(0, dp(6), 1f).apply {
+                    setMargins(dp(2), dp(4), dp(2), dp(8))
+                })
+            }
+        }
+        parent.addView(bar, parent.indexOfChild(editAnswer), android.widget.LinearLayout.LayoutParams(-1, -2))
         editAnswer.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -315,6 +355,7 @@ class StudyActivity : AppCompatActivity() {
             words[currentIndex].russian
         }
         txtWord.text = displayWord
+        updateProgress()
         supportActionBar?.subtitle = if (stage == 1) "Этап 1 · ${currentIndex + 1}/${words.size}" else "Этап 2 · ${streaks[rowIndices[currentIndex]] ?: 0}/3"
         replaceAnswer("")
         editAnswer.requestFocus()
