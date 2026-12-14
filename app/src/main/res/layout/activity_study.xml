@@ -16,17 +16,9 @@
         android:id="@+id/studyNotice"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="40dp"
+        android:visibility="gone"
         android:textColor="#424242"
         android:textSize="16sp" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Переведите слово:"
-        android:textColor="#AAAAAA"
-        android:textSize="18sp"
-        android:layout_marginBottom="8dp" />
 
     <TextView
         android:id="@+id/txtWord"
