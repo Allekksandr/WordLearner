@@ -1,6 +1,7 @@
 package com.example.wordlearner
 
 import android.os.Bundle
+import com.example.wordlearner.utils.DiagnosticLog
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -67,7 +68,8 @@ class StudyActivity : AppCompatActivity() {
             .put("retryPending", retryPending).put("answer", editAnswer.text.toString())
             .put("notice", notice.text.toString())
             .put("selectionStart", editAnswer.selectionStart).put("selectionEnd", editAnswer.selectionEnd)
-        sessionPrefs.edit().putString("active", state.toString()).commit()
+        val saved = sessionPrefs.edit().putString("active", state.toString()).commit()
+        DiagnosticLog.write(this, if (saved) "DEBUG" else "ERROR", "Session save=$saved stage=$stage index=$currentIndex rows=${rowIndices.size} mistakes=$mistakes streaks=$streaks")
     }
 
     private fun restoreSession(): Bundle? {
@@ -105,6 +107,7 @@ class StudyActivity : AppCompatActivity() {
     private fun nextRound(): Boolean {
         val all = manager.loadWords(folder, listName)
         rowIndices = all.indices.filter { all[it].learning }.shuffled()
+        DiagnosticLog.write(this, "INFO", "Round ended stage=$stage remaining=${rowIndices.size}")
         if (rowIndices.isEmpty()) return false
         stage = 2
         words = rowIndices.map { all[it] }
@@ -175,6 +178,7 @@ class StudyActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DiagnosticLog.install(this)
         setContentView(R.layout.activity_study)
         supportActionBar?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
         supportActionBar?.title = android.text.SpannableString("WordLearner").apply {
@@ -280,6 +284,7 @@ class StudyActivity : AppCompatActivity() {
         // Получаем направление
         direction = intent.getStringExtra("direction") ?: "eng_to_rus"
 
+        DiagnosticLog.write(this, "INFO", "Study list=$listName folder=$folder restored=${restored != null} stage=$stage index=$currentIndex words=${words.size} direction=$direction")
         if (words.isEmpty()) {
             sessionPrefs.edit().remove("active").commit()
             message("Нет слов для изучения")
@@ -327,6 +332,7 @@ class StudyActivity : AppCompatActivity() {
         }
         btnHelp.setOnClickListener {
             if (!completed && !finishAfterSpeech) {
+                DiagnosticLog.write(this, "INFO", "Hint stage=$stage row=${rowIndices[currentIndex]}")
                 resetStreak()
                 manager.recordAttempt(folder, listName, rowIndices[currentIndex], false)
                 mistakes = maxOf(2, mistakes)
@@ -379,6 +385,7 @@ class StudyActivity : AppCompatActivity() {
             val streak = if (stage == 2) {
                 (if (clean) (streaks[row] ?: 0) + 1 else 0).also { streaks[row] = it }
             } else 0
+            DiagnosticLog.write(this, "INFO", "Correct stage=$stage row=$row word=${words[currentIndex].english} mistakes=$mistakes streak=$streak")
             manager.recordAttempt(folder, listName, row, true, clean && (stage == 1 || streak >= 3))
             message(if (stage == 2) "✓ Верно! $streak/3" else "✓ Верно!")
             val hasNext = if (currentIndex < words.lastIndex) {
@@ -391,6 +398,7 @@ class StudyActivity : AppCompatActivity() {
                 showWord()
             } else {
                 completed = true
+                DiagnosticLog.write(this, "INFO", "Study completed list=$listName")
                 message("Обучение завершено")
                 btnCheck.isEnabled = false
                 btnHelp.isEnabled = false
@@ -399,6 +407,7 @@ class StudyActivity : AppCompatActivity() {
                 else editAnswer.postDelayed({ if (!isDestroyed && !isFinishing) finish() }, 1200)
             }
         } else {
+            DiagnosticLog.write(this, "INFO", "Incorrect stage=$stage row=${rowIndices[currentIndex]} word=${words[currentIndex].english} mistakes=${mistakes + 1}")
             resetStreak()
             manager.recordAttempt(folder, listName, rowIndices[currentIndex], false)
             mistakes++
