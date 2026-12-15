@@ -236,13 +236,16 @@ class FileManager(context: Context) {
 
     fun recordAttempt(folder: Int, name: String, index: Int, correct: Boolean, firstTry: Boolean = false) {
         tx {
-            val id = list(folder, name)?.id ?: return@tx
-            val word = dao.getWords(id).getOrNull(index) ?: return@tx
+            val id = list(folder, name)?.id ?: run { DiagnosticLog.write(app, "WARNING", "Attempt: list missing folder=$folder list=$name"); return@tx }
+            val word = dao.getWords(id).getOrNull(index) ?: run { DiagnosticLog.write(app, "WARNING", "Attempt: row missing index=$index list=$name"); return@tx }
             dao.updateWord(word.copy(
                 learning = if (correct && firstTry) false else word.learning,
                 correctCount = word.correctCount + if (correct) 1 else 0,
                 errorCount = word.errorCount + if (correct) 0 else 1
             ))
+            val saved = dao.getWords(id).firstOrNull { it.id == word.id }
+            val expected = if (correct && firstTry) false else word.learning
+            DiagnosticLog.write(app, if (saved?.learning == expected) "INFO" else "ERROR", "DB attempt list=$name row=$index id=${word.id} correct=$correct eligible=$firstTry checkbox=${word.learning}->${saved?.learning} expected=$expected")
         }
     }
 }
