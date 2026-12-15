@@ -1,6 +1,7 @@
 package com.example.wordlearner
 
 import android.os.Bundle
+import com.example.wordlearner.utils.DiagnosticLog
 import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -27,6 +28,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DiagnosticLog.install(this)
         supportActionBar?.hide()
         setContentView(R.layout.activity_main)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -76,6 +78,12 @@ class MainActivity : AppCompatActivity() {
             setTextColor(-1)
             setOnClickListener { showBackupMenu() }
         }, parent.indexOfChild(voiceButton) + 1)
+        parent.addView(android.widget.Button(this).apply {
+            text = "Диагностика"
+            layoutParams = android.widget.LinearLayout.LayoutParams(-1, (44 * resources.displayMetrics.density).toInt())
+            roundButton(this)
+            setOnClickListener { showDiagnostics() }
+        }, parent.indexOfChild(voiceButton) + 2)
         setupFolderList()
         if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
         findViewById<android.widget.Button>(R.id.btnList).setOnClickListener { showListDialog() }
@@ -132,6 +140,41 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun menuBuilder() = androidx.appcompat.app.AlertDialog.Builder(this, R.style.WordLearnerDialog)
+
+    private fun showDiagnostics() {
+        val items = arrayOf("Логирование: " + if (DiagnosticLog.enabled(this)) "включено" else "выключено",
+            "Уровень: " + DiagnosticLog.level(this), "Просмотреть последние записи",
+            "Экспортировать ZIP", "Очистить журнал")
+        menuBuilder().setTitle("Диагностика — " + String.format(java.util.Locale.US, "%.2f", DiagnosticLog.size(this) / 1000000.0) + " / 50 МБ")
+            .setItems(items) { _, action ->
+                when (action) {
+                    0 -> { DiagnosticLog.setEnabled(this, !DiagnosticLog.enabled(this)); showDiagnostics() }
+                    1 -> menuBuilder().setTitle("Уровень логирования")
+                        .setSingleChoiceItems(DiagnosticLog.levels.toTypedArray(), DiagnosticLog.levels.indexOf(DiagnosticLog.level(this))) { d, i ->
+                            DiagnosticLog.setLevel(this, DiagnosticLog.levels[i]); d.dismiss(); showDiagnostics()
+                        }.show()
+                    2 -> {
+                        val view = TextView(this).apply {
+                            text = runCatching { DiagnosticLog.preview(this@MainActivity) }.getOrElse { it.toString() }
+                            setTextIsSelectable(true); textSize = 12f; setPadding(16,16,16,16)
+                        }
+                        menuBuilder().setTitle("Последние записи").setView(android.widget.ScrollView(this).apply { addView(view) })
+                            .setPositiveButton("Закрыть", null).show()
+                    }
+                    3 -> try {
+                        startActivityForResult(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                            type = "application/zip"
+                            putExtra(android.content.Intent.EXTRA_TITLE, "WordLearner-logs.zip")
+                        }, 714)
+                    } catch (e: Exception) { toast("Ошибка: " + e.message) }
+                    4 -> menuBuilder().setTitle("Очистить журнал?")
+                        .setNegativeButton("Отмена", null).setPositiveButton("Очистить") { _, _ ->
+                            runCatching { DiagnosticLog.clear(this) }.onSuccess { toast("Журнал очищен") }.onFailure { toast("Ошибка: " + it.message) }
+                        }.show()
+                }
+            }.show()
+    }
 
     private fun showBackupMenu() {
         menuBuilder().setTitle("Резервные копии")
@@ -703,6 +746,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 714) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) {
+                Thread {
+                    val result = runCatching {
+                        contentResolver.openOutputStream(uri, "wt")?.use { DiagnosticLog.export(this, it) }
+                            ?: error("Не удалось открыть файл")
+                    }
+                    runOnUiThread { toast(if (result.isSuccess) "Журнал сохранён" else "Ошибка: " + result.exceptionOrNull()?.message) }
+                }.start()
+            }
+            return
+        }
         if (requestCode in 710..712) {
             if (resultCode == RESULT_OK) data?.data?.let { handleBackupResult(requestCode, it) }
             return
