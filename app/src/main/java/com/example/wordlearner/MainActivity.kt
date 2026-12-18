@@ -455,11 +455,30 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     setupFileList(folderIndex)
                     dialog.dismiss()
-                    showWordEditor(folderIndex, name.text.toString().trim())
+                    offerEmptyListImport(folderIndex, name.text.toString().trim())
                 }
             }
         }
         dialog.show()
+    }
+
+    private fun offerEmptyListImport(folder: Int, name: String) {
+        menuBuilder().setTitle("Список «$name» пуст")
+            .setMessage("Импортировать слова из Excel или добавить их вручную?")
+            .setPositiveButton("Импорт Excel") { _, _ -> openExcelImport(folder, name) }
+            .setNeutralButton("Вручную") { _, _ -> showWordEditor(folder, name) }
+            .setNegativeButton("Позже", null).show()
+    }
+
+    private fun openExcelImport(folder: Int, name: String) {
+        importFolder = folder
+        importName = name
+        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+        try { startActivityForResult(intent, 701) }
+        catch (e: android.content.ActivityNotFoundException) { toast("Нет приложения для выбора файла") }
     }
 
     private fun setupFileList(folderIndex: Int) {
@@ -568,8 +587,8 @@ class MainActivity : AppCompatActivity() {
         lateinit var refresh: () -> Unit
         fun editWord(index: Int?) {
             val old = index?.let { fileManager.loadWords(folderIndex, fileName).getOrNull(it) }
-            val en = android.widget.EditText(this).apply { hint = "Английское слово"; setSingleLine(true); setText(old?.english ?: "") }
-            val ru = android.widget.EditText(this).apply { hint = "Русский перевод"; setSingleLine(true); setText(old?.russian ?: "") }
+            val en = android.widget.EditText(this).apply { hint = "Английское слово"; setTextColor(android.graphics.Color.WHITE); setHintTextColor(android.graphics.Color.LTGRAY); setSingleLine(true); setText(old?.english ?: "") }
+            val ru = android.widget.EditText(this).apply { hint = "Русский перевод"; setTextColor(android.graphics.Color.WHITE); setHintTextColor(android.graphics.Color.LTGRAY); setSingleLine(true); setText(old?.russian ?: "") }
             val fields = android.widget.LinearLayout(this).apply {
                 orientation = 1; setPadding(dp(16), 0, dp(16), 0); addView(en); addView(ru)
             }
@@ -661,7 +680,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startStudy(folderIndex: Int, fileName: String) {
-        val words = fileManager.loadWords(folderIndex, fileName).filter { it.learning }
+        val allWords = fileManager.loadWords(folderIndex, fileName)
+        if (allWords.isEmpty()) { offerEmptyListImport(folderIndex, fileName); return }
+        val words = allWords.filter { it.learning }
         if (words.isEmpty()) {
             toast("Нет отмеченных слов для изучения")
             return
@@ -714,15 +735,7 @@ class MainActivity : AppCompatActivity() {
                                 else toast("В папке уже есть список с таким названием")
                             }.show()
                     }
-                    3 -> {
-                        importFolder = folder
-                        importName = name
-                        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-                            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-                            type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                        }
-                        try { startActivityForResult(intent, 701) } catch (e: android.content.ActivityNotFoundException) { toast("Нет приложения для выбора файла") }
-                    }
+                    3 -> openExcelImport(folder, name)
                     5 -> {
                         importFolder = folder
                         importName = name
