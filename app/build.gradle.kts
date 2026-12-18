@@ -13,10 +13,22 @@ android {
         applicationId = "com.example.wordlearner"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("wlVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("wlVersionName").orNull ?: "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        val keyPath = System.getenv("WL_KEYSTORE")
+        if (!keyPath.isNullOrBlank()) {
+            getByName("debug") {
+                storeFile = file(keyPath)
+                storePassword = System.getenv("WL_STORE_PASSWORD")
+                keyAlias = System.getenv("WL_KEY_ALIAS")
+                keyPassword = System.getenv("WL_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
