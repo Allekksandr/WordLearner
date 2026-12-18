@@ -252,14 +252,17 @@ class StudyActivity : AppCompatActivity() {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         androidx.core.view.ViewCompat.requestApplyInsets(scroll)
         editAnswer.setOnKeyListener { _, keyCode, event ->
-            if (keyCode == android.view.KeyEvent.KEYCODE_F1 && btnHelp.isEnabled) {
+            if (keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) checkAnswer(allowEmptyHint = true)
+                true
+            } else if (keyCode == android.view.KeyEvent.KEYCODE_F1 && btnHelp.isEnabled) {
                 if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) btnHelp.performClick()
                 true
             } else false
         }
         editAnswer.setOnEditorActionListener { _, action, event ->
             if (event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
-                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) checkAnswer()
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) checkAnswer(allowEmptyHint = true)
                 true
             } else if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
                 checkAnswer()
@@ -369,7 +372,7 @@ class StudyActivity : AppCompatActivity() {
         paint("#424242")
     }
 
-    private fun checkAnswer() {
+    private fun checkAnswer(allowEmptyHint: Boolean = false) {
         if (completed || finishAfterSpeech || isFinishing || words.isEmpty()) return
         if (revealed) {
             message("Введите перевод самостоятельно")
@@ -377,7 +380,11 @@ class StudyActivity : AppCompatActivity() {
             return
         }
         val answer = editAnswer.text.toString().trim()
-        if (answer.isEmpty()) { message("Введите перевод"); return }
+        if (answer.isEmpty()) {
+            if (allowEmptyHint) btnHelp.performClick()
+            else message("Введите перевод")
+            return
+        }
         val correct = correctAnswer()
         if (answer.equals(correct, ignoreCase = true)) {
             val row = rowIndices[currentIndex]
