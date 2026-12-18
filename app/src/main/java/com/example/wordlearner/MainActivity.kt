@@ -84,6 +84,14 @@ class MainActivity : AppCompatActivity() {
             roundButton(this)
             setOnClickListener { showDiagnostics() }
         }, parent.indexOfChild(voiceButton) + 2)
+        parent.addView(TextView(this).apply {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+            text = "Версия ${info.versionName} (сборка $code)"
+            textSize = 12f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(android.graphics.Color.LTGRAY)
+        }, parent.indexOfChild(voiceButton) + 3)
         setupFolderList()
         if (currentFolderIndex >= 0) setupFileList(currentFolderIndex)
         findViewById<android.widget.Button>(R.id.btnList).setOnClickListener { showListDialog() }
