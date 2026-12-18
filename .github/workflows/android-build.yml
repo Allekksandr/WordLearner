@@ -1,0 +1,72 @@
+name: WordLearner APK
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Optional older compatible commit for rollback'
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-37'
+      - name: Restore existing signing key
+        env:
+          KEY_B64: ${{ secrets.WL_KEYSTORE_BASE64 }}
+          WL_STORE_PASSWORD: ${{ secrets.WL_STORE_PASSWORD }}
+          WL_KEY_ALIAS: ${{ secrets.WL_KEY_ALIAS }}
+          WL_KEY_PASSWORD: ${{ secrets.WL_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$KEY_B64" || -z "$WL_STORE_PASSWORD" || -z "$WL_KEY_ALIAS" || -z "$WL_KEY_PASSWORD" ]]; then
+            echo "::error::Configure the existing Android signing key in repository Actions secrets before building an installable update."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEY_B64" | base64 --decode > "$RUNNER_TEMP/wordlearner.keystore"
+          echo "WL_KEYSTORE=$RUNNER_TEMP/wordlearner.keystore" >> "$GITHUB_ENV"
+      - name: Build APK
+        env:
+          WL_STORE_PASSWORD: ${{ secrets.WL_STORE_PASSWORD }}
+          WL_KEY_ALIAS: ${{ secrets.WL_KEY_ALIAS }}
+          WL_KEY_PASSWORD: ${{ secrets.WL_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          grep -q wlVersionCode app/build.gradle.kts || { echo "::error::Selected commit predates compatible signing/version configuration"; exit 1; }
+          code=$((1000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          bash gradlew assembleDebug -PwlVersionCode="$code" -PwlVersionName="1.0.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" --stacktrace 2>&1 | tee build.log
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/WordLearner-$code.apk"
+          printf 'Source: %s\nVersion code: %s\n' "$(git rev-parse HEAD)" "$code" > dist/build-info.txt
+      - name: Save APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: WordLearner-${{ github.run_number }}-${{ github.run_attempt }}
+          path: dist/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Save compilation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compilation-log-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build.log
+          retention-days: 90
+          if-no-files-found: ignore
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/wordlearner.keystore"
